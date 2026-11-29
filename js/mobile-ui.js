@@ -710,7 +710,7 @@
            ["btnReset", "↺ 조절 초기화"]]
         // 뒤의 셋은 눌릴 때마다 스스로 문구를 바꾸므로 이름을 건드리지 않는다
         : [["btnMoveAuto", "✨ 자동"], ["btnMoveBoth", "🔗 함께"],
-           ["btnToggleDesignLine", null], ["btnToggleFillTint", null],
+           ["btnToggleDesignLine", null], ["btnToggleFillTint", null], ["btnNeutralMap", null],
            ["btnCycleLineWidth", null], ["btnExtractLips", "🔄 재추출"],
            ["btnResetContour", "↺ 원본복원"]]
     ).forEach(function (p) { move(chips, pick(p[0], p[1])); });
@@ -1915,6 +1915,7 @@
     var qColorSlot = el("div", "mui-qslot");
     quick.appendChild(qColorSlot);
     // 입술 마무리 — 매트(0) ~ 글로스(100) 조절바를 색 바로 아래에 (2026-11-20)
+    if (!isBrow && $("lipTintSpreadRow")) borrow($("lipTintSpreadRow"), null, qColorSlot);   // 틴트립 그라데이션 (틴트립일 때만 보임)
     if (!isBrow && $("lipFinishRow")) borrow($("lipFinishRow"), null, qColorSlot);
     // 빛 방향 — 매트 ↔ 글로스 바로 아래 (2026-11-20)
     if (!isBrow && $("lipLightRow")) borrow($("lipLightRow"), null, qColorSlot);
@@ -1941,7 +1942,7 @@
         }
         borrow(rowOf("rngSpacing"), "↔️ 눈썹 간격 ");
         borrow(rowOf("rngWidth"), "↔️ 길이 ");
-        borrow(rowOf("rngHeight"), "↕️ 두께 ");
+        borrow(rowOf("rngHeight"), "↕️ 눈썹 두께 ");
         borrow(rowOf("rngRot"), "↗️ 각도 ");
         borrow(rowOf("rngTail"), "↘️ 꼬리 내리기 ");
         borrow(rowOf("rngHead"), "🌱 앞머리 진하기 ");

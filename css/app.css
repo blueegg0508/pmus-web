@@ -272,6 +272,44 @@ body {
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .canvas-loading p { margin: 0; font-size: 13.5px; color: var(--muted); }
+/* ── 로딩 안내 인포그래픽 (2026-11-29 원장님) ──────────────────────────
+   사진을 넣고 얼굴 · 입술을 인식하는 몇 초 동안 앱이 멈춘 것처럼 보여 나가 버리는 분이 있다.
+   화면 전체를 덮고, 지금 어느 단계인지 · 얼마나 왔는지 · 멈춘 게 아니라는 것을 움직임으로 보여 준다. */
+.canvas-loading { position: fixed; inset: 0; z-index: 900; padding: 24px 16px; background: rgba(19, 16, 20, .9);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.ld-card { width: min(320px, 100%); display: grid; justify-items: center; gap: 12px; padding: 22px 20px 18px;
+    border: 1px solid #3a3340; border-radius: 18px; background: #1d191f;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .45); animation: ld-in .28s ease-out; }
+@keyframes ld-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.ld-face { width: 112px; height: 130px; color: #d9a87c; overflow: visible; }
+.ld-face .ld-line { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .9;
+    stroke-dasharray: 400; stroke-dashoffset: 400; animation: ld-draw 1.2s ease-out forwards; }
+.ld-face .ld-brow { animation-delay: .25s; } .ld-face .ld-lip { animation-delay: .5s; }
+@keyframes ld-draw { to { stroke-dashoffset: 0; } }
+.ld-face .ld-corner { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; opacity: .8; }
+.ld-face .ld-scan { animation: ld-scan 2.2s cubic-bezier(.45, 0, .55, 1) infinite; }
+@keyframes ld-scan { from { transform: translateY(0); } to { transform: translateY(160px); } }
+.ld-face .ld-dots circle { fill: var(--accent-2, #ebcba9); opacity: 0; transform-box: fill-box; transform-origin: center;
+    animation: ld-dot 2.2s ease-out infinite; animation-delay: calc(var(--d) * .12s + .4s); }
+@keyframes ld-dot { 0% { opacity: 0; transform: scale(.3); } 18% { opacity: 1; transform: scale(1.5); } 30%, 80% { opacity: .95; transform: scale(1); } 100% { opacity: 0; } }
+.ld-title { margin: 2px 0 0; font-size: 15px; font-weight: 700; color: #f3ece6; text-align: center; }
+.ld-steps { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 7px; }
+.ld-steps li { display: flex; align-items: center; gap: 9px; font-size: 13px; color: #8f837c; transition: color .25s; }
+.ld-steps li i { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--line-2, #4a4150); position: relative; transition: all .25s; }
+.ld-steps li.is-on { color: #f3ece6; font-weight: 600; }
+.ld-steps li.is-on i { border-color: var(--accent, #c99a72); border-top-color: transparent; animation: spin .8s linear infinite; }
+.ld-steps li.is-done { color: #d8cdc6; }
+.ld-steps li.is-done i { border-color: var(--accent, #c99a72); background: var(--accent, #c99a72); }
+.ld-steps li.is-done i::after { content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px;
+    border: solid var(--on-accent, #241812); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ld-bar { width: 100%; height: 6px; border-radius: 99px; background: var(--line, #3a3340); overflow: hidden; }
+.ld-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent, #c99a72); transition: width .35s ease-out; }
+.ld-note { margin: 0; min-height: 2.6em; font-size: 12.5px; line-height: 1.45; color: #b3a69e; text-align: center; transition: opacity .3s; }
+@media (prefers-reduced-motion: reduce) {
+    .ld-face .ld-scan, .ld-face .ld-dots circle { animation: none; } .ld-face .ld-dots circle { opacity: .9; }
+    .ld-face .ld-line { animation: none; stroke-dashoffset: 0; } .ld-card { animation: none; }
+}
+
 
 /* ── 토스트 ── */
 .toast {

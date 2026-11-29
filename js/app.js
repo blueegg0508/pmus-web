@@ -10,14 +10,14 @@
  * =========================================================================
  */
 
-import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=212";
-import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=212";
-import * as License from "./license.js?v=212";
-import * as Custom from "./custom-designs.js?v=212";
-import * as Update from "./update.js?v=212";
-import * as Crm from "./crm-ui.js?v=212";
+import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=213";
+import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=213";
+import * as License from "./license.js?v=213";
+import * as Custom from "./custom-designs.js?v=213";
+import * as Update from "./update.js?v=213";
+import * as Crm from "./crm-ui.js?v=213";
 
-const BUILD = "212";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
+const BUILD = "213";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
 /**
  * 작업용 사진의 최대 변 길이.
  *
@@ -148,11 +148,59 @@ function hideSplash() {
 }
 setTimeout(hideSplash, 8000);   // 어떤 이유로든 준비가 안 끝나면 8초 뒤 강제로 내린다
 
+// ── 로딩 안내 (2026-11-29 원장님) — 단계 · 진행 막대 · 멈춘 게 아니라는 안내 ──
+// 글자로 단계를 가늠한다: 사진 → 얼굴 → 눈썹 · 입술 → 편집 화면. 막대는 단계 안에서 천천히 차오르고(끝까지는 안 감),
+// 오래 걸리면 안내 문구가 바뀌며 기다려도 된다는 것을 알린다.
+const LD = { step: 0, since: 0, start: 0, timer: 0, tip: 0, wait: 0, on: false };
+const LD_DELAY = 700;   // 이보다 빨리 끝나는 기기에서는 안내를 띄우지 않는다
+const LD_TIPS = [
+    "앱이 멈춘 게 아니에요. 얼굴을 찾고 있어요.",
+    "사진에 따라 몇 초 더 걸릴 수 있어요. 잠시만 기다려 주세요.",
+    "밝고 정면을 본 사진일수록 빨리 끝나요.",
+    "처음 한 번은 인식 엔진을 준비하느라 조금 더 걸려요.",
+];
+function loadingStepOf(text) {
+    const t = String(text || "");
+    if (/엔진|얼굴/.test(t)) return 2;
+    if (/입술|눈썹|합성|분석/.test(t)) return 3;
+    if (/편집|화면/.test(t)) return 4;
+    return 1;
+}
+function drawLoading() {
+    const now = Date.now(), inStep = (now - LD.since) / 1000, all = (now - LD.start) / 1000;
+    const base = (LD.step - 1) * 25, pct = Math.min(97, base + 24 * (1 - Math.exp(-inStep / 2.5)));
+    const fill = $("ld-fill"); if (fill) fill.style.width = pct.toFixed(1) + "%";
+    document.querySelectorAll("#ld-steps li").forEach((li) => {
+        const s = +li.dataset.s;
+        li.classList.toggle("is-done", s < LD.step);
+        li.classList.toggle("is-on", s === LD.step);
+    });
+    const tip = all < 3 ? 0 : 1 + Math.floor((all - 3) / 4) % (LD_TIPS.length - 1);
+    const note = $("ld-note");
+    if (note && tip !== LD.tip) { LD.tip = tip; note.textContent = LD_TIPS[tip]; }
+}
 function showLoading(text) {
     $("loading-text").textContent = text;
-    $("canvas-loading").hidden = false;
+    const el = $("canvas-loading");
+    const step = loadingStepOf(text);
+    if (!LD.on) { LD.on = true; LD.start = Date.now(); LD.step = 0; LD.tip = -1; }
+    if (step !== LD.step) { LD.step = step; LD.since = Date.now(); }
+    if (!el.hidden) { drawLoading(); return; }
+    if (LD.wait) return;
+    LD.wait = setTimeout(() => {
+        LD.wait = 0;
+        if (!LD.on) return;
+        el.hidden = false;
+        drawLoading();
+        if (!LD.timer) LD.timer = setInterval(drawLoading, 250);
+    }, Math.max(0, LD_DELAY - (Date.now() - LD.start)));
 }
-function hideLoading() { $("canvas-loading").hidden = true; }
+function hideLoading() {
+    $("canvas-loading").hidden = true;
+    if (LD.timer) { clearInterval(LD.timer); LD.timer = 0; }
+    if (LD.wait) { clearTimeout(LD.wait); LD.wait = 0; }
+    LD.step = 0; LD.on = false;
+}
 
 /**
  * 파일 → 작업용으로 줄인 이미지 + dataURL

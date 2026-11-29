@@ -14,17 +14,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="PMUS">
 <script>try { var sk = localStorage.getItem("pmus.skin"); if (sk) document.documentElement.setAttribute("data-skin", sk); } catch (e) {}</script>
-<link rel="stylesheet" href="css/skins.css?v=212">
-<script src="js/i18n.js?v=212"></script>
-<script src="js/line-icons.js?v=212" defer></script>
-<script src="js/dialog.js?v=212"></script>
-<script src="js/tutorial.js?v=212" defer></script>
-<link rel="stylesheet" href="css/app.css?v=212">
+<link rel="stylesheet" href="css/skins.css?v=213">
+<script src="js/i18n.js?v=213"></script>
+<script src="js/line-icons.js?v=213" defer></script>
+<script src="js/dialog.js?v=213"></script>
+<script src="js/tutorial.js?v=213" defer></script>
+<link rel="stylesheet" href="css/app.css?v=213">
 </head>
 <body>
 
 <header class="app-bar">
-    <img src="assets/logo.png?v=212" alt="PMUS" class="app-logo" onerror="this.style.display='none'">
+    <img src="assets/logo.png?v=213" alt="PMUS" class="app-logo" onerror="this.style.display='none'">
     <h1 class="app-title">PMUS 반영구 시뮬레이터</h1>
     <div class="app-bar-end">
         <button id="skin-btn" class="diag-btn skin-btn" type="button" title="화면 디자인" aria-label="화면 디자인 바꾸기">🎨</button>
@@ -37,7 +37,7 @@
 <!-- ── 라이선스 활성화 화면 ───────────────────────────────────────── -->
 <section id="license-gate" class="step license-gate" hidden>
     <div class="lic-card">
-        <img src="assets/logo-full.png?v=212" alt="PMUS — Permanent Makeup Simulator" class="lic-logo">
+        <img src="assets/logo-full.png?v=213" alt="PMUS — Permanent Makeup Simulator" class="lic-logo">
         <h2 class="lic-title">라이선스 등록</h2>
         <p class="lic-desc" id="lic-message">
             이 앱을 사용하려면 라이선스 등록이 필요합니다.<br>
@@ -163,12 +163,43 @@
 
 <!-- ── 시뮬레이터 ─────────────────────────────────────────────────── -->
 <section id="step-canvas" class="step step-canvas" hidden>
-    <div id="canvas-loading" class="canvas-loading" hidden>
-        <div class="spinner"></div>
-        <p id="loading-text">준비 중...</p>
-    </div>
     <iframe id="sim-frame" title="시뮬레이터" frameborder="0" scrolling="no"></iframe>
 </section>
+
+<!-- ── 로딩 안내 (2026-11-29 원장님) — 사진 고르는 화면에서도 보이게 화면 전체를 덮는다 ── -->
+<div id="canvas-loading" class="canvas-loading" hidden role="status" aria-live="polite">
+    <div class="ld-card">
+        <svg class="ld-face" viewBox="0 0 120 140" aria-hidden="true">
+            <defs><linearGradient id="ldScanG" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset=".85" stop-color="currentColor" stop-opacity=".35"/>
+                <stop offset="1" stop-color="currentColor" stop-opacity=".9"/></linearGradient>
+                <clipPath id="ldClip"><ellipse cx="60" cy="72" rx="40" ry="52"/></clipPath></defs>
+            <path class="ld-corner" d="M8 22V8h14M98 8h14v14M112 118v14H98M22 132H8v-14"/>
+            <ellipse class="ld-line" cx="60" cy="72" rx="40" ry="52"/>
+            <path class="ld-line ld-brow" d="M33 52q9-6 18-2M69 50q9-4 18 2"/>
+            <path class="ld-line" d="M38 62q6-4 11 0q-5 4-11 0zM71 62q6-4 11 0q-5 4-11 0z"/>
+            <path class="ld-line" d="M60 66v16q-3 3-6 2"/>
+            <path class="ld-line ld-lip" d="M47 98q6-5 13-2q7-3 13 2q-6 7-13 7t-13-7z"/>
+            <g clip-path="url(#ldClip)"><rect class="ld-scan" x="18" y="-30" width="84" height="30" fill="url(#ldScanG)"/></g>
+            <g class="ld-dots">
+                <circle cx="35" cy="51" r="2.2" style="--d:0"/><circle cx="51" cy="50" r="2.2" style="--d:1"/>
+                <circle cx="69" cy="50" r="2.2" style="--d:2"/><circle cx="86" cy="51" r="2.2" style="--d:3"/>
+                <circle cx="43" cy="62" r="2.2" style="--d:4"/><circle cx="77" cy="62" r="2.2" style="--d:5"/>
+                <circle cx="47" cy="98" r="2.2" style="--d:6"/><circle cx="60" cy="96" r="2.2" style="--d:7"/>
+                <circle cx="73" cy="98" r="2.2" style="--d:8"/><circle cx="60" cy="105" r="2.2" style="--d:9"/>
+            </g>
+        </svg>
+        <p id="loading-text" class="ld-title">준비 중...</p>
+        <ol class="ld-steps" id="ld-steps">
+            <li data-s="1"><i></i><span>사진 불러오기</span></li>
+            <li data-s="2"><i></i><span>얼굴 찾기</span></li>
+            <li data-s="3"><i></i><span>눈썹 · 입술 자리 잡기</span></li>
+            <li data-s="4"><i></i><span>편집 화면 준비</span></li>
+        </ol>
+        <div class="ld-bar"><i id="ld-fill"></i></div>
+        <p id="ld-note" class="ld-note">앱이 멈춘 게 아니에요. 얼굴을 찾고 있어요.</p>
+    </div>
+</div>
 
 <button id="settings-toggle" class="settings-toggle" type="button">편집으로 돌아가기</button>
 
@@ -616,7 +647,7 @@
     </div>
 </div>
 
-<script type="module" src="js/pwa.js?v=212"></script>
-<script type="module" src="js/app.js?v=212"></script>
+<script type="module" src="js/pwa.js?v=213"></script>
+<script type="module" src="js/app.js?v=213"></script>
 </body>
 </html>

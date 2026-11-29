@@ -274,6 +274,15 @@
         // 🎨 컬러 & 기법 상태
         let currentColor = CFG.default_color;
         let currentTech = CFG.default_tech;
+        // 틴트립 그라데이션 0 ~ 100 (2026-11-29 원장님): 낮을수록 입 다문 선 쪽에만 진하게, 높을수록 바깥 경계까지 번진다. 50 = 예전 모양
+        let tintSpread = 50;
+        function syncTintSpreadRow() {
+            const row = document.getElementById('lipTintSpreadRow');
+            if (row) row.style.display = currentTech === 'tint_lip' ? '' : 'none';
+            const r = document.getElementById('rngTintSpread'), v = document.getElementById('valTintSpread');
+            if (r) r.value = String(Math.round(tintSpread));
+            if (v) v.textContent = String(Math.round(tintSpread));
+        }
         /** 💧 색소 조색 — 겹쳐 올린 색소 (최대 3). 비어 있으면 currentColor 한 가지를 쓴다. [{name, hex, a(10~100)}] */
         let pigLayers = [];
         let density = 100;
@@ -725,6 +734,306 @@
                 smoothUpperOuter, smoothUpperInner, smoothLowerOuter, smoothLowerInner,
                 closedUpperLoop, closedLowerLoop
             };
+        }
+
+        // ── 🔆 입술 중화 부위 미리 보기 (2026-11-29 원장님 · 1차) ─────────────────────────────
+        // 원장님 정리(「입술 중화 정의」): 멜라닌 · 입술 고유 색조 · 혈관 비침으로 어둡거나 보랏빛 · 회색빛 · 갈색빛을 띠는
+        // 입술을 색 보정 원리로 바로잡는 기법. 입술 전체를 한 색으로 덮는 것이 아니라, 부위별 색조와 침착 정도를 보고
+        // 보정 강도를 다르게 준다. 사진만으로 멜라닌 농도를 잴 수는 없으니 '눈에 보이는 색조로 추정한 참고용 예상'이다.
+        //
+        // 맨얼굴 사진에서 원래 입술(조절 전 윤곽) 안의 색을 입 둘레 피부와 견주어
+        //   어두움(명도) · 보랏빛 / 푸른빛 / 회색빛(색상 · 채도) · 붉은기 부족을 점수로 매기고,
+        //   많이 필요한 곳은 진한 형광, 덜 필요한 곳은 옅고 채도 낮은 형광으로 그라데이션 칠한다.
+        // 유형별 중화색 (원장님 정리 그대로): 보라 → 옐로우 · 옐로우 오렌지, 푸른빛 → 오렌지, 회색 → 웜 코랄 · 오렌지,
+        //   갈색(멜라닌) → 레드 오렌지 · 웜 코랄
+        let showNeutral = false;
+        const neutralCache = { key: '', layer: null, bx: 0, by: 0, info: null };
+        const NEUTRAL_TYPES = {
+            melanin: { name: '멜라닌 침착형', tone: '갈색 · 검은빛', fix: '레드 오렌지 · 웜 코랄', sw: ['#d9643a', '#e8806a'] },
+            purple:  { name: '보라색 색조형', tone: '자주 · 보랏빛', fix: '옐로우 · 옐로우 오렌지', sw: ['#f0c44c', '#f2a640'] },
+            blue:    { name: '청회색 색조형', tone: '푸른빛', fix: '오렌지', sw: ['#f39545', '#f39545'] },
+            gray:    { name: '청회색 색조형', tone: '회색빛', fix: '웜 코랄 · 오렌지', sw: ['#ee8265', '#f39545'] },
+        };
+        const SRGB_LIN = new Float32Array(256);
+        for (let i = 0; i < 256; i++) { const c = i / 255; SRGB_LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+        function labOf(r, g, b, out) {
+            const R = SRGB_LIN[r], G = SRGB_LIN[g], B = SRGB_LIN[b];
+            const fx0 = (R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047;
+            const fy0 = R * 0.2126 + G * 0.7152 + B * 0.0722;
+            const fz0 = (R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883;
+            const f = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+            const fx = f(fx0), fy = f(fy0), fz = f(fz0);
+            out[0] = 116 * fy - 16; out[1] = 500 * (fx - fy); out[2] = 200 * (fy - fz);
+        }
+        function medianOf(list) {
+            if (!list.length) return 0;
+            const a = Float32Array.from(list).sort();
+            return a[a.length >> 1];
+        }
+        /** 가로 · 세로 상자 흐림 두 번 (부드러운 그라데이션) */
+        function blurField(src, bw, bh, r) {
+            const a = Float32Array.from(src);
+            if (r < 1) return a;
+            const t = new Float32Array(src.length), k = 2 * r + 1;
+            for (let pass = 0; pass < 2; pass++) {
+                for (let y = 0; y < bh; y++) {
+                    const row = y * bw;
+                    let acc = 0;
+                    for (let x = -r; x <= r; x++) acc += a[row + Math.min(bw - 1, Math.max(0, x))];
+                    for (let x = 0; x < bw; x++) {
+                        t[row + x] = acc / k;
+                        acc += a[row + Math.min(bw - 1, x + r + 1)] - a[row + Math.max(0, x - r)];
+                    }
+                }
+                for (let x = 0; x < bw; x++) {
+                    let acc = 0;
+                    for (let y = -r; y <= r; y++) acc += t[Math.min(bh - 1, Math.max(0, y)) * bw + x];
+                    for (let y = 0; y < bh; y++) {
+                        a[y * bw + x] = acc / k;
+                        acc += t[Math.min(bh - 1, y + r + 1) * bw + x] - t[Math.max(0, y - r) * bw + x];
+                    }
+                }
+            }
+            return a;
+        }
+        /** 조절하기 전, 사진 그대로의 입술 윤곽 */
+        function getNaturalCurves() {
+            const uo = computeOpenSpline(upperRawPts, 45), ui = computeOpenSpline(upperInnerRawPts, 35);
+            const lo = computeOpenSpline(lowerRawPts, 45), li = computeOpenSpline(lowerInnerRawPts, 35);
+            const up = smoothClosedLoop(uo.concat(ui.slice().reverse().slice(1, -1)), 2);
+            const lw = smoothClosedLoop(li.concat(lo.slice().reverse().slice(1, -1)), 2);
+            return { uo, ui, lo, li, up, lw };
+        }
+        function buildNeutralMap(w, h) {
+            const src = origImg.complete && origImg.naturalWidth > 0 ? origImg : bgImg;
+            if (!src || !(src.complete || src.naturalWidth > 0)) return null;
+            const n = getNaturalCurves();
+            if (!n.up || n.up.length < 3 || !n.lw || n.lw.length < 3) return null;
+            let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+            n.up.concat(n.lw).forEach((p) => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+            const mw = x1 - x0, mh = y1 - y0;
+            if (!(mw > 12 && mh > 4)) return null;
+            const key = [w, h, (src.src || '').length, (src.src || '').slice(-40), Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1)].join('|');
+            if (neutralCache.key === key) return neutralCache;
+
+            const pad = Math.round(Math.max(mw * 0.22, mh * 0.5));
+            const bx = Math.max(0, Math.floor(x0 - pad)), by = Math.max(0, Math.floor(y0 - pad));
+            const bw = Math.min(w, Math.ceil(x1 + pad)) - bx, bh = Math.min(h, Math.ceil(y1 + pad)) - by;
+            if (bw < 4 || bh < 4) return null;
+            const mk = () => {
+                const c = document.createElement('canvas'); c.width = bw; c.height = bh;
+                const g = c.getContext('2d', { willReadFrequently: true }); g.translate(-bx, -by);
+                return { c, g, data: () => g.getImageData(0, 0, bw, bh).data };
+            };
+            const loop = (g, pts) => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); };
+            const line = (g, pts) => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); };
+
+            const ph = mk(); ph.g.drawImage(src, 0, 0, w, h); const P = ph.data();
+            // 입술 칸: 빨강 = 윗입술, 초록 = 아랫입술
+            const lm = mk();
+            lm.g.fillStyle = 'rgb(255,0,0)'; loop(lm.g, n.up); lm.g.fill();
+            lm.g.fillStyle = 'rgb(0,255,0)'; loop(lm.g, n.lw); lm.g.fill();
+            const LM = lm.data();
+            // 가장자리(라인) 띠 — 바깥 윤곽에서 안쪽으로
+            const band = Math.max(2, mh * 0.13);
+            const bm = mk(); bm.g.strokeStyle = '#fff'; bm.g.lineWidth = band * 2; bm.g.lineJoin = 'round'; bm.g.lineCap = 'round';
+            line(bm.g, n.uo); bm.g.stroke(); line(bm.g, n.lo); bm.g.stroke();
+            const BM = bm.data();
+            const em = mk(); em.g.strokeStyle = '#fff'; em.g.lineWidth = Math.max(3, mh * 0.26); em.g.lineJoin = 'round'; em.g.lineCap = 'round';
+            line(em.g, n.uo); em.g.stroke(); line(em.g, n.lo); em.g.stroke();
+            const EM = em.data();
+            const midY = (y0 + y1) / 2 - by;
+            // 입 다문 선의 그늘 — 중화가 아니라 그늘이라 덜 센다
+            const sm = mk(); sm.g.strokeStyle = '#fff'; sm.g.lineWidth = Math.max(3, mh * 0.16); sm.g.lineCap = 'round'; sm.g.lineJoin = 'round';
+            if (n.ui.length > 1) { line(sm.g, n.ui); sm.g.stroke(); }
+            if (n.li.length > 1) { line(sm.g, n.li); sm.g.stroke(); }
+            const SM = sm.data();
+            // 입 둘레 피부 고리 (입술에 딱 붙은 경계는 빼고)
+            const rm = mk(); rm.g.strokeStyle = '#fff'; rm.g.lineCap = 'round'; rm.g.lineJoin = 'round';
+            rm.g.lineWidth = Math.max(8, mh * 1.3); line(rm.g, n.uo); rm.g.stroke(); line(rm.g, n.lo); rm.g.stroke();
+            rm.g.globalCompositeOperation = 'destination-out';
+            rm.g.lineWidth = Math.max(4, mh * 0.55); line(rm.g, n.uo); rm.g.stroke(); line(rm.g, n.lo); rm.g.stroke();
+            rm.g.fillStyle = '#000'; loop(rm.g, n.up); rm.g.fill(); loop(rm.g, n.lw); rm.g.fill();
+            // 윗입술과 아랫입술 사이(치아 · 입안)도 피부가 아니다
+            if (n.ui.length > 1 && n.li.length > 1) { rm.g.beginPath(); n.ui.forEach((p, i) => i ? rm.g.lineTo(p[0], p[1]) : rm.g.moveTo(p[0], p[1])); n.li.slice().reverse().forEach((p) => rm.g.lineTo(p[0], p[1])); rm.g.closePath(); rm.g.fill(); }
+            const RM = rm.data();
+
+            const lab = [0, 0, 0];
+            const sL = [], sA = [], sB = [];
+            for (let i = 0, N = bw * bh; i < N; i += 2) {
+                if (RM[i * 4 + 3] < 200) continue;
+                labOf(P[i * 4], P[i * 4 + 1], P[i * 4 + 2], lab);
+                sL.push(lab[0]); sA.push(lab[1]); sB.push(lab[2]);
+            }
+            if (sL.length < 20) return null;
+            const Ls = medianOf(sL), As = medianOf(sA);
+
+            const N = bw * bh;
+            const score = new Float32Array(N), inLip = new Float32Array(N);
+            const kind = new Uint8Array(N);       // 0 없음 · 1 멜라닌 · 2 보라 · 3 푸른 · 4 회색
+            const rim = new Uint8Array(N);        // 입술 라인 바로 바깥의 어두운 띠 (입술선 침착)
+            for (let i = 0; i < N; i++) {
+                const up = LM[i * 4] > 127, lo = LM[i * 4 + 1] > 127;
+                const outer = !up && !lo && EM[i * 4 + 3] > 100;
+                if (!up && !lo && !outer) continue;
+                labOf(P[i * 4], P[i * 4 + 1], P[i * 4 + 2], lab);
+                if (outer && lab[0] > Ls - 14) continue;               // 바깥 띠는 피부보다 확실히 어두울 때만 입술로 본다
+                inLip[i] = 1; if (outer) rim[i] = 1;
+                const L = lab[0], A = lab[1], Bv = lab[2];
+                if (L > Ls + 4) continue;                                   // 반짝이는 빛 반사
+                const C = Math.hypot(A, Bv), hue = Math.atan2(Bv, A) * 180 / Math.PI;
+                const dark = Math.min(1, Math.max(0, (Ls - L - 9) / 22));    // 피부보다 얼마나 어두운가
+                const purple = C > 6 ? Math.min(1, Math.max(0, (4 - hue) / 20)) * (hue > -70 ? 1 : 0) : 0;
+                const blue = C > 4 && (hue <= -70 || hue > 150) ? Math.min(1, C / 10) : 0;
+                const gray = Math.min(1, Math.max(0, (13 - C) / 9));
+                const dull = Math.min(1, Math.max(0, (As + 9 - A) / 14));   // 붉은기가 모자람
+                // 옅고 밝은 입술은 채도가 낮아도 중화 대상이 아니다 — 회색빛 · 붉은기 부족은 실제로 어두울 때만 센다
+                const dk = Math.min(1, dark * 3);
+                const cool = Math.max(purple, blue, gray * 0.85 * dk);
+                let s = 0.55 * dark + 0.3 * cool + 0.15 * dull * dk;
+                if (dark < 0.05 && cool < 0.3) s *= 0.35;
+                if (SM[i * 4 + 3] > 100) s *= 0.15;
+                score[i] = Math.min(1, s);
+                if (s > 0.15) {
+                    kind[i] = blue >= Math.max(purple, gray * 0.85) && blue > 0.3 ? 3
+                        : purple >= gray * 0.85 && purple > 0.3 ? 2
+                        : gray > 0.45 && dark < 0.6 ? 4 : 1;
+                }
+            }
+            const r = Math.max(1, Math.round(mw * 0.012));
+            const sb = blurField(score, bw, bh, r);
+            const mb = blurField(inLip, bw, bh, Math.max(1, Math.round(r * 0.8)));
+
+            // 칠할 층 · 부위별 셈
+            const layer = document.createElement('canvas'); layer.width = bw; layer.height = bh;
+            const lg = layer.getContext('2d');
+            const out = lg.createImageData(bw, bh), O = out.data;
+            const neon = [196, 255, 0], pale = [236, 246, 206];
+            const zone = { corner: [0, 0], upLine: [0, 0], upIn: [0, 0], loLine: [0, 0], loIn: [0, 0] };
+            const zk = {}; Object.keys(zone).forEach((k) => { zk[k] = [0, 0, 0, 0, 0]; });
+            const kinds = [0, 0, 0, 0, 0];
+            let sum = 0, cnt = 0, cov = 0;
+            const cx0 = x0 + mw * 0.16 - bx, cx1 = x1 - mw * 0.16 - bx;
+            for (let i = 0; i < N; i++) {
+                const m = mb[i];
+                if (m < 0.02) continue;
+                let s = (sb[i] - 0.15) / 0.85;
+                if (s < 0) s = 0;
+                if (inLip[i]) {
+                    cnt++; sum += s; if (s > 0.15) cov++;
+                    kinds[kind[i]] += s;
+                    const x = i % bw, up = rim[i] ? Math.floor(i / bw) < midY : LM[i * 4] > 127;
+                    const z = (x < cx0 || x > cx1) ? 'corner' : (rim[i] || BM[i * 4 + 3] > 100) ? (up ? 'upLine' : 'loLine') : (up ? 'upIn' : 'loIn');
+                    zone[z][0] += s; zone[z][1]++; zk[z][kind[i]] += s;
+                }
+                if (s <= 0.04) continue;
+                const t = Math.pow(s, 0.8);
+                O[i * 4] = pale[0] + (neon[0] - pale[0]) * t;
+                O[i * 4 + 1] = pale[1] + (neon[1] - pale[1]) * t;
+                O[i * 4 + 2] = pale[2] + (neon[2] - pale[2]) * t;
+                const fade = Math.min(1, (s - 0.04) / 0.16);         // 아주 옅은 곳은 부드럽게 사라지게
+                O[i * 4 + 3] = 255 * Math.min(1, m) * fade * (0.18 + 0.66 * t);
+            }
+            lg.putImageData(out, 0, 0);
+
+            const mean = cnt ? sum / cnt : 0, coverage = cnt ? cov / cnt : 0;
+            const level = mean >= 0.3 || coverage >= 0.55 ? '높음' : mean >= 0.15 || coverage >= 0.3 ? '보통' : mean >= 0.05 ? '낮음' : '거의 없음';
+            const ZN = { corner: '입꼬리', upLine: '윗입술 라인', upIn: '윗입술 안쪽', loLine: '아랫입술 라인', loIn: '아랫입술 안쪽' };
+            const zs = Object.keys(zone).map((k) => ({ k, v: zone[k][1] ? zone[k][0] / zone[k][1] : 0 })).sort((a, b) => b.v - a.v);
+            const KEY0 = { 1: 'melanin', 2: 'purple', 3: 'blue', 4: 'gray' };
+            const zones = zs.filter((z) => z.v >= 0.12).map((z) => {
+                const kk = [1, 2, 3, 4].sort((a, b) => zk[z.k][b] - zk[z.k][a])[0];
+                return { name: ZN[z.k], much: z.v >= 0.28, t: zk[z.k][kk] > 0 ? NEUTRAL_TYPES[KEY0[kk]] : null };
+            }).filter((z) => z.t);
+            const strong = zones.filter((z) => z.much).map((z) => z.name), mild = zones.filter((z) => !z.much).map((z) => z.name);
+            // 유형 — 점수를 가장 많이 차지한 색조. 둘째가 30% 넘으면 복합, 라인이 안쪽보다 훨씬 진하면 부분 침착
+            const order = [1, 2, 3, 4].map((k) => ({ k, v: kinds[k] })).sort((a, b) => b.v - a.v);
+            const tot = order.reduce((t, o) => t + o.v, 0);
+            const KEY = { 1: 'melanin', 2: 'purple', 3: 'blue', 4: 'gray' };
+            let typeKey = tot > 0 ? KEY[order[0].k] : '';
+            const lineAvg = (zone.upLine[0] + zone.loLine[0] + zone.corner[0]) / Math.max(1, zone.upLine[1] + zone.loLine[1] + zone.corner[1]);
+            const inAvg = (zone.upIn[0] + zone.loIn[0]) / Math.max(1, zone.upIn[1] + zone.loIn[1]);
+            const info = {
+                level, mean, coverage, strong, mild, zones,
+                type: typeKey ? NEUTRAL_TYPES[typeKey] : null,
+                mixed: tot > 0 && order[1].v / tot >= 0.3 ? NEUTRAL_TYPES[KEY[order[1].k]] : null,
+                partial: lineAvg > 0.1 && lineAvg > inAvg * 1.6,
+            };
+            Object.assign(neutralCache, { key, layer, bx, by, info });
+            return neutralCache;
+        }
+        /** 사진 좌표(확대 · 이동이 걸린 판)에 형광 층을 얹는다 */
+        function drawNeutralLayer(tctx, w, h) {
+            const m = buildNeutralMap(w, h);
+            if (!m || !m.layer) return null;
+            tctx.save();
+            tctx.globalCompositeOperation = 'source-over';
+            tctx.drawImage(m.layer, m.bx, m.by);
+            tctx.restore();
+            return m.info;
+        }
+        /** 오른쪽 위 안내판 — 화면 좌표 (확대해도 그대로) */
+        function drawNeutralLegend(tctx, w, h, info) {
+            const u = Math.max(12, Math.round(Math.min(w, h) * 0.024));
+            const lines = [];
+            if (!info) {
+                lines.push(['입술 윤곽을 찾지 못해 중화 부위를 볼 수 없습니다', '']);
+            } else {
+                lines.push(['중화 필요도', info.level]);
+                if (info.type) lines.push(['유형', info.partial ? info.type.name + ' · 부분 침착형' : info.mixed && info.mixed.name !== info.type.name ? '복합 색조형' : info.type.name]);
+                if (info.type) lines.push(['보이는 색조', info.mixed && info.mixed.tone !== info.type.tone ? info.type.tone + ' · ' + info.mixed.tone : info.type.tone]);
+                // 부위별 추천 중화색 (원장님 「입술 중화 정의」: 보라 → 옐로우 · 옐로우 오렌지, 푸른빛 → 오렌지,
+                // 회색 → 웜 코랄 · 오렌지, 갈색 → 레드 오렌지 · 웜 코랄) — 많이 필요한 곳부터 네 곳까지
+                (info.zones || []).slice(0, 4).forEach((z) => {
+                    lines.push([z.name + (z.much ? ' (많이)' : ' (조금)'), z.t.tone + ' → ' + z.t.fix, z.t.sw, z.much]);
+                });
+                if (!(info.zones || []).length && info.type && info.level !== '거의 없음') lines.push(['추천 중화색', info.type.fix, info.type.sw]);
+            }
+            tctx.save();
+            tctx.font = '700 ' + u + 'px "Pretendard", "Noto Sans KR", sans-serif';
+            const labW = Math.max.apply(null, lines.map((l) => l[1] ? tctx.measureText(l[0]).width : 0));
+            tctx.font = '600 ' + u + 'px "Pretendard", "Noto Sans KR", sans-serif';
+            const valW = Math.max.apply(null, lines.map((l) => tctx.measureText(l[1] || l[0]).width + (l[2] ? u * 2 : 0)));
+            const padX = u * 0.8, gap = u * 0.7, lh = u * 1.5;
+            const barH = u * 0.55, noteU = Math.round(u * 0.78);
+            tctx.font = '600 ' + noteU + 'px "Pretendard", "Noto Sans KR", sans-serif';
+            const noteW = info ? tctx.measureText('사진 색으로 추정한 참고용 예상입니다').width : 0;
+            const boxW = Math.min(w - u, Math.max(noteW + padX * 2, padX * 2 + (labW ? labW + gap : 0) + valW + u * 1.8));
+            const boxH = padX * 2 + lh * lines.length + (info ? lh * 0.4 + barH + u * 0.25 + noteU * 2.5 : 0);
+            const x = w - boxW - u * 0.6, y = u * 0.6;     // 오른쪽 위 — 비교(반반)에서도 결과 쪽에 보이게
+            tctx.fillStyle = 'rgba(18, 16, 20, 0.78)';
+            tctx.beginPath();
+            if (tctx.roundRect) tctx.roundRect(x, y, boxW, boxH, u * 0.6); else tctx.rect(x, y, boxW, boxH);
+            tctx.fill();
+            tctx.textBaseline = 'middle';
+            lines.forEach((l, i) => {
+                const ty = y + padX + lh * i + lh / 2;
+                if (!l[1]) { tctx.fillStyle = '#f3ece6'; tctx.font = '600 ' + u + 'px "Pretendard", "Noto Sans KR", sans-serif'; tctx.fillText(l[0], x + padX, ty); return; }
+                tctx.fillStyle = '#a89a92'; tctx.font = '700 ' + u + 'px "Pretendard", "Noto Sans KR", sans-serif';
+                tctx.fillText(l[0], x + padX, ty);
+                tctx.fillStyle = i === 0 ? (info.level === '높음' ? '#c4ff00' : info.level === '보통' ? '#e2f58a' : '#f3ece6') : l[3] ? '#e2f58a' : '#f3ece6';
+                tctx.font = '600 ' + u + 'px "Pretendard", "Noto Sans KR", sans-serif';
+                tctx.fillText(l[1], x + padX + labW + gap, ty);
+                if (l[2]) {
+                    const sx = x + padX + labW + gap + tctx.measureText(l[1]).width + u * 0.5;
+                    l[2].forEach((c, k) => { tctx.fillStyle = c; tctx.beginPath(); tctx.arc(sx + k * u * 0.9 + u * 0.35, ty, u * 0.35, 0, Math.PI * 2); tctx.fill(); });
+                }
+            });
+            if (info) {
+                const by2 = y + padX + lh * lines.length + lh * 0.4;
+                const bx2 = x + padX, bw2 = boxW - padX * 2;
+                const gr = tctx.createLinearGradient(bx2, 0, bx2 + bw2, 0);
+                gr.addColorStop(0, 'rgba(236, 246, 206, 0.35)'); gr.addColorStop(1, 'rgba(196, 255, 0, 1)');
+                tctx.fillStyle = gr; tctx.fillRect(bx2, by2, bw2, barH);
+                tctx.font = '600 ' + noteU + 'px "Pretendard", "Noto Sans KR", sans-serif';
+                tctx.fillStyle = '#a89a92';
+                tctx.textBaseline = 'top';
+                tctx.fillText('조금', bx2, by2 + barH + u * 0.25);
+                tctx.textAlign = 'right'; tctx.fillText('많이', bx2 + bw2, by2 + barH + u * 0.25);
+                tctx.textAlign = 'left';
+                tctx.fillText('사진 색으로 추정한 참고용 예상입니다', bx2, by2 + barH + u * 0.25 + noteU * 1.35);
+            }
+            tctx.restore();
         }
 
         // 🌟 첨부 사진 기반 탕후루 유리알 볼륨 광택 (입술 형태 기반 3D 곡률 추론 렌더러)
@@ -1253,6 +1562,7 @@
             };
             const U = read('tgu', curves.closedUpperLoop), Lo = read('tgl', curves.closedLowerLoop);
             const cx = (b.x0 + b.x1) / 2 - rx, half = Math.max(4, b.w / 2);
+            const edge = 0.45 + (tintSpread / 100) * 1.2;      // 진하기가 사라지는 거리 — 50 이면 1.05 (예전과 같음)
             const sstep = function (e0, e1, v) { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
             const out = wetBuffer('tgrad', rw, rh);
             const img = out.ctx.createImageData(rw, rh), od = img.data;
@@ -1271,7 +1581,7 @@
                     for (let y = y0; y <= y1; y++) {
                         const tv = fromBottom ? (y1 - y) / span : (y - y0) / span;   // 맞닿는 선 0 → 바깥 경계 1
                         const d = Math.sqrt(tv * tv * 0.9 + th * th * 0.75);
-                        const a = 1 - sstep(0.0, 1.05, d);
+                        const a = 1 - sstep(0.0, edge, d);
                         const o = (y * rw + x) * 4;
                         od[o] = od[o + 1] = od[o + 2] = 255;
                         od[o + 3] = Math.max(od[o + 3], Math.round(a * 255));
@@ -1417,7 +1727,7 @@
             // 진하고 옅은 경계가 줄처럼 보였다. 이제는 두 입술이 맞닿는 선의 '정 가운데' 를 가장 진하게 두고,
             // 입술 모양을 따라 — 세로로는 맞닿는 선 → 바깥 경계, 가로로는 가운데 → 입꼬리 — 고르게 옅어진다.
             if (currentTech === 'tint_lip') {
-                layTint(0.10);
+                layTint(0.02 + 0.16 * (tintSpread / 100));          // 바깥 경계에 깔리는 옅은 바탕 — 번지게 할수록 조금 더
                 const gm = tintGradMask(curves, w, h);
                 if (gm) {
                     offCtx.save();
@@ -1932,7 +2242,9 @@
                 ctx.scale(zoomF, zoomF);
                 ctx.translate(-w / 2.0, -h / 2.0);
                 drawPhoto(ctx, null, true);       // 시술 전 = 맨얼굴
+                const nInfoB = showNeutral ? drawNeutralLayer(ctx, w, h) : null;
                 ctx.restore();
+                if (showNeutral) drawNeutralLegend(ctx, w, h, nInfoB);
                 return;
             }
 
@@ -1958,7 +2270,11 @@
             // 색 입히기가 터져도 사진과 시술선은 계속 그린다.
             // 어떤 기기에서 입술색만 안 올라온 적이 있는데, 그때 무엇이
             // 터졌는지 알 길이 없었다. 이제는 남긴다.
-            try {
+            let nInfo = null;
+            if (showNeutral) {
+                drawPhoto(aCtx, null, true);              // 중화 부위는 맨얼굴(원래 입술) 위에
+                nInfo = drawNeutralLayer(aCtx, w, h);
+            } else try {
                 renderTintSimulation(aCtx, w, h, curves);
             } catch (e) {
                 console.warn("입술 색 입히기 실패", e);
@@ -1968,7 +2284,7 @@
             }
 
             // 2. 🟡 시술 디자인선 (윗입술 + 아랫입술 개별 골드 선)
-            if (showDesignLine) {
+            if (showDesignLine && !showNeutral) {
                 aCtx.save();
                 aCtx.strokeStyle = designLineColor;
                 aCtx.lineWidth = lineWidth;
@@ -2045,6 +2361,7 @@
             }
 
             aCtx.restore();
+            if (showNeutral) drawNeutralLegend(aCtx, w, h, nInfo);
 
             // 4. 뷰 모드 합성 (After vs Split)
             if (viewMode === 'after') {
@@ -3014,6 +3331,17 @@
             });
         }
 
+        // 🔆 중화 부위 보기 (2026-11-29 원장님 · 1차)
+        const btnNeutralMap = document.getElementById('btnNeutralMap');
+        if (btnNeutralMap) {
+            btnNeutralMap.addEventListener('click', function() {
+                showNeutral = !showNeutral;
+                this.classList.toggle('active', showNeutral);
+                this.innerHTML = showNeutral ? '🔆 중화 부위 (ON)' : '🔆 중화 부위';
+                requestRender();
+            });
+        }
+
         const btnToggleFillTint = document.getElementById('btnToggleFillTint');
         if (btnToggleFillTint) {
             btnToggleFillTint.addEventListener('click', function() {
@@ -3043,6 +3371,7 @@
                 if (currentTech === 'full_lip') blurVal = 0.5;
                 else if (currentTech === 'tint_lip') blurVal = 4.5;
                 else blurVal = 3.5;
+                syncTintSpreadRow();
                 syncSliders();
                 requestRender();
             });
@@ -3083,6 +3412,18 @@
                 dial.addEventListener('pointercancel', function () { on = false; });
             }
             show();
+        })();
+        // 틴트립 그라데이션 조절바
+        (function () {
+            const r = document.getElementById('rngTintSpread'), v = document.getElementById('valTintSpread');
+            if (!r) return;
+            r.addEventListener('input', function () {
+                tintSpread = Math.max(0, Math.min(100, parseFloat(this.value) || 0));
+                if (v) v.textContent = String(Math.round(tintSpread));
+                if (!fillTint) { const t = document.getElementById('btnToggleFillTint'); if (t) t.click(); }
+                requestRender();
+            });
+            syncTintSpreadRow();
         })();
         // 마무리: 매트(0) ~ 글로스(100) 조절바 — 색 · 모양은 그대로 두고 광택만 바꾼다
         (function () {
@@ -3455,7 +3796,7 @@
             const st = snapshotState();
             st.x = {
                 color: currentColor, tech: currentTech, opacity: opacity, natLip: natLip,
-                fillTint: fillTint, showDesignLine: showDesignLine, light: glossAngle,
+                fillTint: fillTint, showDesignLine: showDesignLine, light: glossAngle, tintSpread: tintSpread,
                 pig: pigLayers.map(function (l) { return { name: l.name, hex: l.hex, a: l.a }; }),
             };
             return st;
@@ -3480,6 +3821,8 @@
                     b.classList.toggle('active', b.getAttribute('data-tech') === x.tech);
                 });
             }
+            if (typeof x.tintSpread === 'number') tintSpread = x.tintSpread;
+            syncTintSpreadRow();
             if (x.color) {
                 currentColor = x.color;
                 const pk = document.getElementById('customColorPicker');

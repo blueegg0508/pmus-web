@@ -29,6 +29,7 @@
                 <div class="contour-toolbar" id="contourToolbar" style="display: flex;">
                     <button type="button" class="contour-btn active" id="btnToggleDesignLine">🟡 시술선 (ON)</button>
                     <button type="button" class="contour-btn" id="btnToggleFillTint">💄 틴트 채움</button>
+                    <button type="button" class="contour-btn" id="btnNeutralMap" title="입술에서 중화가 필요한 부위를 형광으로 보여 줍니다">🔆 중화 부위</button>
                     <button type="button" class="contour-btn" id="btnCycleLineWidth">📏 선 굵기: 2px</button>
                 </div>
 
@@ -362,6 +363,13 @@
                                 <button type="button" class="preset-chip active tech-btn" data-tech="natural">내추럴</button>
                                 <button type="button" class="preset-chip tech-btn" data-tech="full_lip">풀립</button>
                                 <button type="button" class="preset-chip tech-btn" data-tech="tint_lip">틴트립</button>
+                            </div>
+                            <!-- 틴트립 그라데이션 (2026-11-29 원장님) — 입 다문 선(안쪽)이 가장 진하고 바깥 경계로 옅어지는 정도.
+                                 0 = 안쪽에만 진하게 모임 · 100 = 바깥 경계까지 색이 번짐. 틴트립을 골랐을 때만 보인다 -->
+                            <div class="ctrl-row lip-finish-row" id="lipTintSpreadRow" style="display:none">
+                                <label>틴트 그라데이션 <span id="valTintSpread">50</span></label>
+                                <input type="range" id="rngTintSpread" min="0" max="100" step="5" value="50">
+                                <div class="lip-finish-ends"><span>안쪽만 진하게</span><span>바깥까지 번지게</span></div>
                             </div>
                             <!-- 마무리: 0 = 완전 매트 ~ 100 = 완전 글로스 (2026-11-20 원장님 — 색마다 어울리는 비율로) -->
                             <div class="ctrl-row lip-finish-row" id="lipFinishRow">
