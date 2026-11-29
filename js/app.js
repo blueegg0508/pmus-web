@@ -10,14 +10,14 @@
  * =========================================================================
  */
 
-import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, detectLipByColor, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=215";
-import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=215";
-import * as License from "./license.js?v=215";
-import * as Custom from "./custom-designs.js?v=215";
-import * as Update from "./update.js?v=215";
-import * as Crm from "./crm-ui.js?v=215";
+import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, detectLipByColor, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=216";
+import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=216";
+import * as License from "./license.js?v=216";
+import * as Custom from "./custom-designs.js?v=216";
+import * as Update from "./update.js?v=216";
+import * as Crm from "./crm-ui.js?v=216";
 
-const BUILD = "215";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
+const BUILD = "216";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
 /**
  * 작업용 사진의 최대 변 길이.
  *
@@ -1446,12 +1446,23 @@ const SIM_HISTORY_KEYS = [
     "lip_preview_studio_history_v3",
 ];
 
-function resetEverything() {
-    unmountSimulator();
-
+/**
+ * 저장한 결과물 기록을 모두 비운다.
+ * 시뮬레이터는 기록을 sessionStorage 와 함께 이 창(window)의 메모리에도 들고 있고,
+ * 다시 뜰 때 메모리 쪽을 먼저 읽는다. 전에는 sessionStorage 만 지워서
+ * 초기화 · 새 사진 뒤에도 앞 손님 얼굴이 비교 보기 · 전체 저장에 남았다 (2026-11-30 원장님).
+ */
+function clearSimHistory() {
     SIM_HISTORY_KEYS.forEach((k) => {
         try { sessionStorage.removeItem(k); } catch (e) { /* 없으면 그만 */ }
     });
+    try { delete window.__BROW_STUDIO_HISTORY_CACHE__; } catch (e) { window.__BROW_STUDIO_HISTORY_CACHE__ = null; }
+    try { delete window.__lipHistoryGlobalCache; } catch (e) { window.__lipHistoryGlobalCache = null; }
+}
+
+function resetEverything() {
+    unmountSimulator();
+    clearSimHistory();
 
     state.photo = null;
     state.photoDataUrl = null;
@@ -2096,6 +2107,7 @@ async function usePhoto(img, dataUrl) {
         state.brows = null;
         state.bases = [];                 // 남의 사진 작업이 남으면 안 된다
         state.baseChoice = null;
+        clearSimHistory();                // 새 사진 = 새 손님. 앞 손님 결과물도 지운다
         License.countUsage("photos");     // 활용도 지표 — 새 상담
 
         $("preview-img").src = dataUrl;
