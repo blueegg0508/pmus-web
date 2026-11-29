@@ -19,7 +19,7 @@
  * =========================================================================
  */
 
-import { resizeTo } from "./prepare-eyebrow.js?v=213";
+import { resizeTo } from "./prepare-eyebrow.js?v=214";
 
 const DB_NAME = "browlist";
 const DB_VERSION = 1;

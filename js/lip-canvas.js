@@ -4597,7 +4597,66 @@
             renderHistoryCards();
         }
 
+        // ── 다문 입인데 안쪽 선이 벌어져 잡힌 경우 (2026-11-29 원장님) ─────────────────────
+        // 얼굴 인식이 입 다문 사진에서도 윗입술 · 아랫입술 안쪽 선을 조금 떨어뜨려 잡을 때가 있다. 그러면 두 선 사이 띠가
+        // '입안' 으로 남아 틴트가 칠해지지 않고, 입술 가운데가 비어 보인다. 사진에서 그 틈의 색을 보아
+        // 입술 살과 같으면(치아처럼 밝지도, 입안처럼 어둡지도 않으면) 다문 입으로 보고 두 안쪽 선을 가운데에서 맞붙인다.
+        function closeLipGapIfClosed(img) {
+            try {
+                if (upperInnerRawPts.length < 2 || lowerInnerRawPts.length < 2 || upperRawPts.length < 2 || lowerRawPts.length < 2) return false;
+                const w = canvas.width || CFG.img_w, h = canvas.height || CFG.img_h;
+                const ui = computeOpenSpline(upperInnerRawPts, 35), li = computeOpenSpline(lowerInnerRawPts, 35);
+                const uo = computeOpenSpline(upperRawPts, 45), lo = computeOpenSpline(lowerRawPts, 45);
+                if (ui.length !== li.length || ui.length < 3) return false;
+                let maxGap = 0;
+                for (let i = 0; i < ui.length; i++) maxGap = Math.max(maxGap, li[i][1] - ui[i][1]);
+                if (maxGap < 2) return false;                                   // 이미 붙어 있다
+                let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+                uo.concat(lo).forEach((p) => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+                const bx = Math.max(0, Math.floor(x0) - 2), by = Math.max(0, Math.floor(y0) - 2);
+                const bw = Math.min(w, Math.ceil(x1) + 2) - bx, bh = Math.min(h, Math.ceil(y1) + 2) - by;
+                if (bw < 8 || bh < 4) return false;
+                const mk = () => { const c = document.createElement('canvas'); c.width = bw; c.height = bh; const g = c.getContext('2d', { willReadFrequently: true }); g.translate(-bx, -by); return g; };
+                const poly = (g, pts) => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); g.fill(); };
+                const pg = mk(); pg.drawImage(img, 0, 0, w, h);
+                const P = pg.getImageData(0, 0, bw, bh).data;
+                const lg = mk(); lg.fillStyle = '#fff';
+                poly(lg, uo.concat(ui.slice().reverse())); poly(lg, li.concat(lo.slice().reverse()));
+                const LM = lg.getImageData(0, 0, bw, bh).data;
+                const gg = mk(); gg.fillStyle = '#fff'; poly(gg, ui.concat(li.slice().reverse()));
+                const GM = gg.getImageData(0, 0, bw, bh).data;
+                const lab = [0, 0, 0], lL = [], lA = [], lB = [];
+                for (let i = 0, N = bw * bh; i < N; i++) {
+                    if (LM[i * 4 + 3] < 200 || GM[i * 4 + 3] > 20) continue;
+                    labOf(P[i * 4], P[i * 4 + 1], P[i * 4 + 2], lab); lL.push(lab[0]); lA.push(lab[1]); lB.push(lab[2]);
+                }
+                if (lL.length < 30) return false;
+                const Lm = medianOf(lL), Am = medianOf(lA), Bm = medianOf(lB);
+                let tot = 0, like = 0;
+                for (let i = 0, N = bw * bh; i < N; i++) {
+                    if (GM[i * 4 + 3] < 200) continue;
+                    tot++;
+                    labOf(P[i * 4], P[i * 4 + 1], P[i * 4 + 2], lab);
+                    const teeth = lab[0] > Lm + 18 && Math.hypot(lab[1], lab[2]) < 16;
+                    const inside = lab[0] < Lm - 26;
+                    if (!teeth && !inside && Math.hypot(lab[1] - Am, lab[2] - Bm) < 20) like++;
+                }
+                window.__lipGap = { closed: false, gap: Math.round(maxGap), like: tot ? Math.round(like / tot * 100) : -1 };
+                if (tot < 12 || like / tot < 0.6) return false;                 // 치아 · 입안이 보이는 벌린 입
+                const mid = ui.map((p, i) => [(p[0] + li[i][0]) / 2, (p[1] + li[i][1]) / 2]);
+                const pick = [];
+                for (let k = 0; k <= 8; k++) pick.push(mid[Math.round(k * (mid.length - 1) / 8)].slice());
+                upperInnerRawPts.length = 0; pick.forEach((p) => upperInnerRawPts.push(p.slice()));
+                lowerInnerRawPts.length = 0; pick.forEach((p) => lowerInnerRawPts.push(p.slice()));
+                initialUpperInnerPts = JSON.parse(JSON.stringify(upperInnerRawPts));
+                initialLowerInnerPts = JSON.parse(JSON.stringify(lowerInnerRawPts));
+                window.__lipGap = { closed: true, gap: Math.round(maxGap), like: Math.round(like / tot * 100) };
+                return true;
+            } catch (e) { console.warn('closeLipGapIfClosed', e); return false; }
+        }
+
         bgImg.onload = function() {
+            closeLipGapIfClosed(bgImg);
             initLipCanvas();
             renderCanvas();
             requestRender();
