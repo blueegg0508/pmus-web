@@ -844,7 +844,7 @@
             const EM = em.data();
             const midY = (y0 + y1) / 2 - by;
             // 입 다문 선의 그늘 — 중화가 아니라 그늘이라 덜 센다
-            const sm = mk(); sm.g.strokeStyle = '#fff'; sm.g.lineWidth = Math.max(3, mh * 0.16); sm.g.lineCap = 'round'; sm.g.lineJoin = 'round';
+            const sm = mk(); sm.g.strokeStyle = '#fff'; sm.g.lineWidth = Math.max(2, mh * 0.09); sm.g.lineCap = 'round'; sm.g.lineJoin = 'round';
             if (n.ui.length > 1) { line(sm.g, n.ui); sm.g.stroke(); }
             if (n.li.length > 1) { line(sm.g, n.li); sm.g.stroke(); }
             const SM = sm.data();
@@ -867,6 +867,18 @@
             }
             if (sL.length < 20) return null;
             const Ls = medianOf(sL), As = medianOf(sA);
+            // 입술 안에서 가장 건강한 부분 — 붉은기 + 밝기가 높은 위 25% 의 가운데 값.
+            // 윗입술만 어둡고 아랫입술은 분홍인 분처럼, 피부보다 '건강한 내 입술색' 과 견줘야 어두운 곳이 정확히 잡힌다.
+            const lk = [];
+            for (let i = 0, N0 = bw * bh; i < N0; i += 2) {
+                if (LM[i * 4] < 128 && LM[i * 4 + 1] < 128) continue;
+                labOf(P[i * 4], P[i * 4 + 1], P[i * 4 + 2], lab);
+                if (lab[0] > Ls + 4) continue;                       // 빛 반사
+                lk.push([lab[1] + 0.35 * lab[0], lab[0], lab[1], lab[2]]);
+            }
+            lk.sort((p, q) => q[0] - p[0]);
+            const top = lk.slice(0, Math.max(1, Math.round(lk.length * 0.25)));
+            const Lr = medianOf(top.map((v) => v[1])), Ar = medianOf(top.map((v) => v[2]));
 
             const N = bw * bh;
             const score = new Float32Array(N), inLip = new Float32Array(N);
@@ -874,7 +886,8 @@
             const rim = new Uint8Array(N);        // 입술 라인 바로 바깥의 어두운 띠 (입술선 침착)
             for (let i = 0; i < N; i++) {
                 const up = LM[i * 4] > 127, lo = LM[i * 4 + 1] > 127;
-                const outer = !up && !lo && EM[i * 4 + 3] > 100;
+                const fxo = (i % bw + bx - x0) / mw;
+                const outer = !up && !lo && EM[i * 4 + 3] > 100 && fxo > 0.12 && fxo < 0.88;   // 입꼬리 둘레 바깥은 그늘이라 넣지 않는다
                 if (!up && !lo && !outer) continue;
                 labOf(P[i * 4], P[i * 4 + 1], P[i * 4 + 2], lab);
                 if (outer && lab[0] > Ls - 14) continue;               // 바깥 띠는 피부보다 확실히 어두울 때만 입술로 본다
@@ -882,7 +895,7 @@
                 const L = lab[0], A = lab[1], Bv = lab[2];
                 if (L > Ls + 4) continue;                                   // 반짝이는 빛 반사
                 const C = Math.hypot(A, Bv), hue = Math.atan2(Bv, A) * 180 / Math.PI;
-                const dark = Math.min(1, Math.max(0, (Ls - L - 9) / 22));    // 피부보다 얼마나 어두운가
+                const dark = Math.min(1, Math.max(0, (Ls - L - 14) / 22));    // 피부보다 얼마나 어두운가
                 const purple = C > 6 ? Math.min(1, Math.max(0, (4 - hue) / 20)) * (hue > -70 ? 1 : 0) : 0;
                 const blue = C > 4 && (hue <= -70 || hue > 150) ? Math.min(1, C / 10) : 0;
                 const gray = Math.min(1, Math.max(0, (13 - C) / 9));
@@ -892,7 +905,15 @@
                 const cool = Math.max(purple, blue, gray * 0.85 * dk);
                 let s = 0.55 * dark + 0.3 * cool + 0.15 * dull * dk;
                 if (dark < 0.05 && cool < 0.3) s *= 0.35;
-                if (SM[i * 4 + 3] > 100) s *= 0.15;
+                // 내 입술의 건강한 색보다 얼마나 어둡고 붉은기가 빠졌나 (윗입술만 갈색인 경우 등)
+                // 실측 (2026-11-29): 갈색으로 침착된 윗입술은 건강한 아랫입술보다 밝기 −19 · 붉은기 −9,
+                // 건강한 입술의 윗입술은 −8 · −4, 그늘은 −12 · 0. 그래서 밝기가 11 넘게 낮을 때부터 세고, 붉은기까지 빠져야 크게 센다.
+                const dRef = Math.min(1, Math.max(0, (Lr - L - 11) / 12));
+                const aRef = Math.min(1, Math.max(0, (Ar - A - 5) / 8));
+                const sRef = dRef * (0.4 + 0.6 * aRef) + 0.15 * aRef * Math.min(1, dRef * 4);
+                if (sRef > s) { s = sRef; }
+                if (L < Lr - 40) s *= 0.25;                                 // 입 다문 틈 · 깊은 그늘
+                if (SM[i * 4 + 3] > 100) s *= 0.3;
                 score[i] = Math.min(1, s);
                 if (s > 0.15) {
                     kind[i] = blue >= Math.max(purple, gray * 0.85) && blue > 0.3 ? 3
@@ -919,6 +940,9 @@
                 if (m < 0.02) continue;
                 let s = (sb[i] - 0.15) / 0.85;
                 if (s < 0) s = 0;
+                // 입꼬리 끝 그늘은 중화 대상이 아니다 (2026-11-29 원장님) — 양 끝 3% 는 0, 13% 까지 서서히
+                const ef = Math.min((i % bw + bx - x0) / mw, (x1 - (i % bw + bx)) / mw);
+                s *= ef <= 0.03 ? 0 : ef >= 0.13 ? 1 : (ef - 0.03) / 0.1;
                 if (inLip[i]) {
                     cnt++; sum += s; if (s > 0.15) cov++;
                     kinds[kind[i]] += s;
@@ -936,7 +960,10 @@
             }
             lg.putImageData(out, 0, 0);
 
-            const mean = cnt ? sum / cnt : 0, coverage = cnt ? cov / cnt : 0;
+            // 윗입술 · 아랫입술 중 한쪽만 진한 경우(윗입술만 갈색 등)도 필요도가 낮게 나오지 않게 — 진한 쪽 평균도 본다
+            const avgOf = (ks) => { let a = 0, n = 0; ks.forEach((k) => { a += zone[k][0]; n += zone[k][1]; }); return n ? a / n : 0; };
+            const mean = Math.max(cnt ? sum / cnt : 0, 0.75 * Math.max(avgOf(['upLine', 'upIn']), avgOf(['loLine', 'loIn'])));
+            const coverage = cnt ? cov / cnt : 0;
             const level = mean >= 0.3 || coverage >= 0.55 ? '높음' : mean >= 0.15 || coverage >= 0.3 ? '보통' : mean >= 0.05 ? '낮음' : '거의 없음';
             const ZN = { corner: '입꼬리', upLine: '윗입술 라인', upIn: '윗입술 안쪽', loLine: '아랫입술 라인', loIn: '아랫입술 안쪽' };
             const zs = Object.keys(zone).map((k) => ({ k, v: zone[k][1] ? zone[k][0] / zone[k][1] : 0 })).sort((a, b) => b.v - a.v);
@@ -4632,17 +4659,18 @@
                 }
                 if (lL.length < 30) return false;
                 const Lm = medianOf(lL), Am = medianOf(lA), Bm = medianOf(lB);
-                let tot = 0, like = 0;
+                let tot = 0, like = 0, teethN = 0;
                 for (let i = 0, N = bw * bh; i < N; i++) {
                     if (GM[i * 4 + 3] < 200) continue;
                     tot++;
                     labOf(P[i * 4], P[i * 4 + 1], P[i * 4 + 2], lab);
                     const teeth = lab[0] > Lm + 18 && Math.hypot(lab[1], lab[2]) < 16;
+                    if (teeth) teethN++;
                     const inside = lab[0] < Lm - 26;
                     if (!teeth && !inside && Math.hypot(lab[1] - Am, lab[2] - Bm) < 20) like++;
                 }
                 window.__lipGap = { closed: false, gap: Math.round(maxGap), like: tot ? Math.round(like / tot * 100) : -1 };
-                if (tot < 12 || like / tot < 0.6) return false;                 // 치아 · 입안이 보이는 벌린 입
+                if (tot < 12 || like / tot < 0.6 || teethN / tot > 0.12) return false;   // 치아 · 입안이 보이는 벌린 입 (치아가 조금이라도 보이면)
                 const mid = ui.map((p, i) => [(p[0] + li[i][0]) / 2, (p[1] + li[i][1]) / 2]);
                 const pick = [];
                 for (let k = 0; k <= 8; k++) pick.push(mid[Math.round(k * (mid.length - 1) / 8)].slice());

@@ -1214,3 +1214,240 @@ export async function detectHairline(imgEl) {
         hair, guessed,
     };
 }
+
+
+/**
+ * 입술만 확대해 찍은 사진 (2026-11-29 원장님) — 상담 전에 고객이 입술만 클로즈업해 보내는 경우가 있다.
+ * 얼굴 인식(MediaPipe)은 눈 · 코까지 보이는 얼굴 전체가 있어야 입술을 찾아서, 이런 사진에서는 실패한다.
+ * 그때는 '피부보다 붉고 조금 어두운 큰 덩어리' 를 입술로 보고 색으로 찾는다.
+ *   1) 사진을 작게 줄여 Lab 으로 바꾸고, 사진 전체의 가운데 값(대부분 피부)과 견준 '입술다움' 을 잰다.
+ *   2) 오츠 문턱으로 나눠 가운데 가까운 가장 큰 덩어리를 고른다 (구멍 · 잔털은 닫기 · 열기로 정리).
+ *   3) 세로줄마다 맨 위 = 윗입술 바깥선, 맨 아래 = 아랫입술 바깥선. 그 사이에 입술이 아닌 띠(치아 · 입안)가 있으면
+ *      그 위 · 아래가 안쪽 선, 없으면 가장 어두운 줄(입 다문 선)이 안쪽 선.
+ *   4) 얼굴 인식과 같은 모양(11점씩 · 같은 진행 방향)으로 돌려준다. 못 찾으면 null.
+ * @returns {object|null} detectLipLandmarks() 와 같은 꼴 (+ source: "color")
+ */
+export function detectLipByColor(imgEl) {
+    const W = imgEl.naturalWidth || imgEl.width, H = imgEl.naturalHeight || imgEl.height;
+    if (!W || !H) return null;
+    const S = Math.min(1, 320 / Math.max(W, H));
+    const sw = Math.max(16, Math.round(W * S)), sh = Math.max(16, Math.round(H * S));
+    const cv = document.createElement("canvas"); cv.width = sw; cv.height = sh;
+    const g = cv.getContext("2d", { willReadFrequently: true });
+    g.drawImage(imgEl, 0, 0, sw, sh);
+    const px = g.getImageData(0, 0, sw, sh).data, N = sw * sh;
+    const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const LUT = new Float32Array(256); for (let i = 0; i < 256; i++) LUT[i] = lin(i);
+    const Lc = new Float32Array(N), Ac = new Float32Array(N);
+    const f = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+    for (let i = 0; i < N; i++) {
+        const R = LUT[px[i * 4]], G = LUT[px[i * 4 + 1]], B = LUT[px[i * 4 + 2]];
+        const fx = f((R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047), fy = f(R * 0.2126 + G * 0.7152 + B * 0.0722);
+        Lc[i] = 116 * fy - 16; Ac[i] = 500 * (fx - fy);
+    }
+    const med = (arr) => { const a = Float32Array.from(arr).sort(); return a[a.length >> 1]; };
+    const Am = med(Ac), Lm = med(Lc);
+    // 입술다움: 피부보다 붉을수록 · 조금 어두울수록
+    const V = new Float32Array(N);
+    let vmin = 1e9, vmax = -1e9;
+    for (let i = 0; i < N; i++) { const v = (Ac[i] - Am) + 0.15 * (Lm - Lc[i]); V[i] = v; if (v < vmin) vmin = v; if (v > vmax) vmax = v; }
+    if (!(vmax - vmin > 6)) return null;
+    // 오츠 문턱 (64칸)
+    const BINS = 64, hist = new Float64Array(BINS);
+    for (let i = 0; i < N; i++) hist[Math.min(BINS - 1, Math.floor((V[i] - vmin) / (vmax - vmin) * BINS))]++;
+    let sumAll = 0; for (let k = 0; k < BINS; k++) sumAll += k * hist[k];
+    let wB = 0, sumB = 0, best = -1, bestK = BINS >> 1;
+    for (let k = 0; k < BINS; k++) {
+        wB += hist[k]; if (!wB) continue;
+        const wF = N - wB; if (!wF) break;
+        sumB += k * hist[k];
+        const mB = sumB / wB, mF = (sumAll - sumB) / wF, between = wB * wF * (mB - mF) * (mB - mF);
+        if (between > best) { best = between; bestK = k; }
+    }
+    const thr = Math.max(vmin + (bestK + 1) / BINS * (vmax - vmin), 5);   // 피부보다 붉은기가 5 이상은 높아야 입술
+    let M = new Uint8Array(N);
+    for (let i = 0; i < N; i++) M[i] = V[i] > thr ? 1 : 0;
+    // 닫기(메우기) → 열기(잔털 · 점 지우기)
+    const morph = (src, r, grow) => {
+        const out = new Uint8Array(N), tmp = new Uint8Array(N);
+        for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+            let v = grow ? 0 : 1;
+            for (let d = -r; d <= r && (grow ? !v : v); d++) { const xx = Math.min(sw - 1, Math.max(0, x + d)); v = grow ? (v | src[y * sw + xx]) : (v & src[y * sw + xx]); }
+            tmp[y * sw + x] = v;
+        }
+        for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+            let v = grow ? 0 : 1;
+            for (let d = -r; d <= r && (grow ? !v : v); d++) { const yy = Math.min(sh - 1, Math.max(0, y + d)); v = grow ? (v | tmp[yy * sw + x]) : (v & tmp[yy * sw + x]); }
+            out[y * sw + x] = v;
+        }
+        return out;
+    };
+    const r1m = Math.max(1, Math.round(Math.min(sw, sh) * 0.012));
+    M = morph(morph(M, r1m * 2, true), r1m * 2, false);
+    M = morph(morph(M, r1m, false), r1m, true);
+    // 가운데에 가까운 가장 큰 덩어리
+    const lab = new Int32Array(N).fill(-1), comps = [];
+    for (let i = 0; i < N; i++) {
+        if (!M[i] || lab[i] >= 0) continue;
+        const id = comps.length, q = [i]; lab[i] = id;
+        let n = 0, sx = 0, sy = 0, x0 = sw, x1 = 0, y0 = sh, y1 = 0;
+        while (q.length) {
+            const p = q.pop(), x = p % sw, y = (p / sw) | 0;
+            n++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+            if (x > 0 && M[p - 1] && lab[p - 1] < 0) { lab[p - 1] = id; q.push(p - 1); }
+            if (x < sw - 1 && M[p + 1] && lab[p + 1] < 0) { lab[p + 1] = id; q.push(p + 1); }
+            if (y > 0 && M[p - sw] && lab[p - sw] < 0) { lab[p - sw] = id; q.push(p - sw); }
+            if (y < sh - 1 && M[p + sw] && lab[p + sw] < 0) { lab[p + sw] = id; q.push(p + sw); }
+        }
+        const cx = sx / n / sw, cy = sy / n / sh;
+        const centrality = 1 - Math.min(1, Math.hypot(cx - 0.5, cy - 0.55) * 1.6);
+        comps.push({ id, n, x0, x1, y0, y1, score: n * (0.35 + centrality) });
+    }
+    comps.sort((a, b) => b.score - a.score);
+    const c = comps[0];
+    if (!c) return null;
+    const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1;
+    // 입술만 찍은 사진이면 입술이 크게 보인다 — 작은 덩어리(볼 홍조 · 점)는 입술로 보지 않는다
+    if (c.n < N * 0.02 || cw < sw * 0.25 || cw / ch < 1.3 || cw / ch > 8) return null;
+    // 붉은 가운데에 붙은 '피부보다 어두운' 입술까지 넓힌다 — 바깥쪽이 거뭇하게 침착된 입술(중화가 필요한 곳)이
+    // 붉지 않아 빠지던 것. 가운데 덩어리에서 입술 두께의 35% 안쪽까지만, 어둡거나 조금이라도 붉은 곳만 붙인다.
+    {
+        const reach = Math.max(2, Math.round(ch * 0.35));
+        const dist = new Int32Array(N).fill(-1), q = [];
+        for (let i = 0; i < N; i++) if (lab[i] === c.id) { dist[i] = 0; q.push(i); }
+        const ok = (p) => (Lm - Lc[p] > 6 && Ac[p] - Am > -3) || (Ac[p] - Am) > Math.max(3, thr * 0.5);
+        for (let h = 0; h < q.length; h++) {
+            const p = q[h], d = dist[p];
+            if (d >= reach) continue;
+            const x = p % sw, y = (p / sw) | 0;
+            const nb = [x > 0 ? p - 1 : -1, x < sw - 1 ? p + 1 : -1, y > 0 ? p - sw : -1, y < sh - 1 ? p + sw : -1];
+            for (const o of nb) if (o >= 0 && dist[o] < 0 && ok(o)) { dist[o] = d + 1; q.push(o); }
+        }
+        let G = new Uint8Array(N);
+        for (let i = 0; i < N; i++) G[i] = dist[i] >= 0 ? 1 : 0;
+        G = morph(morph(G, r1m * 2, false), r1m * 2, true);          // 수염 · 잔털처럼 가는 것은 떨어진다
+        G = morph(morph(G, r1m, true), r1m, false);
+        // 처음 덩어리와 이어진 것만 (BFS)
+        const keep = new Uint8Array(N), st = [];
+        for (let i = 0; i < N; i++) if (lab[i] === c.id && G[i]) { keep[i] = 1; st.push(i); }
+        while (st.length) {
+            const p = st.pop(), x = p % sw, y = (p / sw) | 0;
+            const nb = [x > 0 ? p - 1 : -1, x < sw - 1 ? p + 1 : -1, y > 0 ? p - sw : -1, y < sh - 1 ? p + sw : -1];
+            for (const o of nb) if (o >= 0 && G[o] && !keep[o]) { keep[o] = 1; st.push(o); }
+        }
+        let n2 = 0, gx0 = sw, gx1 = 0, gy0 = sh, gy1 = 0;
+        for (let i = 0; i < N; i++) if (keep[i]) { n2++; const x = i % sw, y = (i / sw) | 0; if (x < gx0) gx0 = x; if (x > gx1) gx1 = x; if (y < gy0) gy0 = y; if (y > gy1) gy1 = y; }
+        // 너무 크게 번지면(얼굴 전체가 어두운 사진 등) 넓히지 않는다
+        if (n2 > c.n && n2 < c.n * 2.2 && (gx1 - gx0 + 1) / (gy1 - gy0 + 1) >= 1.2) {
+            for (let i = 0; i < N; i++) lab[i] = keep[i] ? c.id : (lab[i] === c.id ? -1 : lab[i]);
+            c.x0 = gx0; c.x1 = gx1; c.y0 = gy0; c.y1 = gy1; c.n = n2;
+        }
+    }
+
+    // 세로줄마다 바깥 위 · 아래, 안쪽 위 · 아래
+    const cols = [];
+    for (let x = c.x0; x <= c.x1; x++) {
+        let top = -1, bot = -1;
+        for (let y = c.y0; y <= c.y1; y++) if (lab[y * sw + x] === c.id) { if (top < 0) top = y; bot = y; }
+        if (top < 0 || bot - top < 2) { cols.push(null); continue; }
+        // 입술 사이 빈 띠(치아 · 입안) — 가장 긴 것
+        let gs = -1, ge = -1, run = -1;
+        for (let y = top; y <= bot; y++) {
+            const inn = lab[y * sw + x] === c.id;
+            if (!inn && run < 0) run = y;
+            if ((inn || y === bot) && run >= 0) { const e = inn ? y - 1 : y; if (e - run > ge - gs) { gs = run; ge = e; } run = -1; }
+        }
+        let iu, il;
+        if (gs >= 0 && ge - gs >= 1) { iu = gs; il = ge; }
+        else {
+            // 다문 입: 가운데 쯤에서 가장 어두운 줄
+            const a = top + Math.round((bot - top) * 0.2), b = bot - Math.round((bot - top) * 0.2);
+            let bestY = (top + bot) >> 1, bestL = 1e9;
+            for (let y = a; y <= b; y++) {
+                const l = (Lc[y * sw + x] + Lc[Math.max(0, y - 1) * sw + x] + Lc[Math.min(sh - 1, y + 1) * sw + x]) / 3;
+                if (l < bestL) { bestL = l; bestY = y; }
+            }
+            iu = il = bestY;
+        }
+        cols.push({ top, bot, iu, il });
+    }
+    // 이웃 줄과 고르게 (5칸 이동 평균), 빈 줄은 건너뜀
+    const smooth = (key) => cols.map((col, i) => {
+        if (!col) return null;
+        let s = 0, n = 0;
+        for (let d = -2; d <= 2; d++) { const o = cols[i + d]; if (o) { s += o[key]; n++; } }
+        return s / n;
+    });
+    const T = smooth("top"), B = smooth("bot"), IU = smooth("iu"), IL = smooth("il");
+    const idx = cols.map((col, i) => col ? i : -1).filter((i) => i >= 0);
+    if (idx.length < 8) return null;
+    const iL = idx[0], iR = idx[idx.length - 1];
+    const at = (arr, t) => {                       // 0 ~ 1 위치의 값 (가까운 유효 줄)
+        let i = Math.round(iL + (iR - iL) * t);
+        for (let d = 0; d < cols.length; d++) { if (arr[i + d] != null) return [i + d, arr[i + d]]; if (arr[i - d] != null) return [i - d, arr[i - d]]; }
+        return [i, 0];
+    };
+    const back = (x, y) => [r1((c.x0 + x + 0.5) / S), r1((y + 0.5) / S)];
+    const cornerL = back(iL, (IU[iL] + IL[iL]) / 2), cornerR = back(iR, (IU[iR] + IL[iR]) / 2);
+    const line = (arr, ltr) => {
+        const pts = [];
+        for (let k = 0; k <= 10; k++) {
+            const t = ltr ? k / 10 : 1 - k / 10;
+            if (k === 0) { pts.push(ltr ? cornerL : cornerR); continue; }
+            if (k === 10) { pts.push(ltr ? cornerR : cornerL); continue; }
+            const [i, v] = at(arr, t);
+            pts.push(back(i, v));
+        }
+        return pts;
+    };
+    let uoRaw = line(T, true), loRaw = line(B, false), uiRaw = line(IU, true), liRaw = line(IL, false);
+    try {
+        const fixed = refineLipRaw([uoRaw, loRaw, uiRaw, liRaw], 0.6, [[4, 5, 6], null, null, null]);
+        uoRaw = fixed[0]; loRaw = fixed[1]; uiRaw = fixed[2]; liRaw = fixed[3];
+    } catch (e) { /* 다듬기는 있으면 좋은 것 */ }
+
+    const controlPoints = uoRaw.concat(loRaw.slice(1, -1));
+    const closedContourPts = smoothClosedContour(controlPoints, 80);
+    const normContourPts = closedContourPts.map((p) => [r4(p[0] / W), r4(p[1] / H)]);
+    const uo = smoothLandmarkCurve(uoRaw, 25), ui = smoothLandmarkCurve(uiRaw, 21);
+    const lo = smoothLandmarkCurve(loRaw, 25), li = smoothLandmarkCurve(liRaw, 21);
+    const stats = (pts, minW, minH) => {
+        const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+        return {
+            cx: xs.reduce((a, b) => a + b, 0) / xs.length, cy: ys.reduce((a, b) => a + b, 0) / ys.length,
+            bw: Math.max(minW, Math.max(...xs) - Math.min(...xs)), bh: Math.max(minH, Math.max(...ys) - Math.min(...ys)),
+            minX: Math.min(...xs), minY: Math.min(...ys),
+        };
+    };
+    const uStat = stats(uo.concat(ui), 20.0, 8.0), lStat = stats(lo.concat(li), 20.0, 8.0), aStat = stats(uo.concat(ui, lo, li), 20.0, 15.0);
+    const mouthBbox = { x: Math.round(aStat.minX), y: Math.round(aStat.minY), width: Math.round(aStat.bw), height: Math.round(aStat.bh) };
+    return {
+        version: "2.0",
+        has_landmarks: true,
+        source: "color",
+        image: { filename: "customer_001.jpg", width: W, height: H },
+        face: { detected: false, bbox: null },
+        lip_analysis: {
+            detected: true, confidence: 0.6, mouth_bbox: mouthBbox,
+            landmarks: {
+                left_corner: uoRaw[0], right_corner: uoRaw[uoRaw.length - 1],
+                cupid_left: uoRaw[4], cupid_center: uoRaw[5], cupid_right: uoRaw[6],
+                upper_center: uoRaw[5], lower_center: loRaw[5],
+            },
+            original_contour: { upper_lip: { points: uo, control_points: uoRaw }, lower_lip: { points: lo, control_points: loRaw } },
+            outer_contour: { points: closedContourPts, normalized_points: normContourPts, closed: true },
+            control_points: controlPoints,
+            upper_outer: uo, upper_inner: ui, lower_outer: lo, lower_inner: li,
+        },
+        control_points: controlPoints,
+        upper_control_points: uoRaw,
+        lower_control_points: loRaw,
+        outer_closed_points: closedContourPts,
+        upper_outer: uo, upper_inner: ui,
+        upper_cx: uStat.cx, upper_cy: uStat.cy, upper_bw: uStat.bw, upper_bh: uStat.bh,
+        lower_outer: lo, lower_inner: li,
+        lower_cx: lStat.cx, lower_cy: lStat.cy, lower_bw: lStat.bw, lower_bh: lStat.bh,
+        center_x: aStat.cx, center_y: aStat.cy, width: aStat.bw, height: aStat.bh,
+        img_w: W, img_h: H,
+    };
+}

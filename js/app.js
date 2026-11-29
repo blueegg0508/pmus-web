@@ -10,14 +10,14 @@
  * =========================================================================
  */
 
-import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=214";
-import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=214";
-import * as License from "./license.js?v=214";
-import * as Custom from "./custom-designs.js?v=214";
-import * as Update from "./update.js?v=214";
-import * as Crm from "./crm-ui.js?v=214";
+import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, detectLipByColor, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=215";
+import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=215";
+import * as License from "./license.js?v=215";
+import * as Custom from "./custom-designs.js?v=215";
+import * as Update from "./update.js?v=215";
+import * as Crm from "./crm-ui.js?v=215";
 
-const BUILD = "214";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
+const BUILD = "215";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
 /**
  * 작업용 사진의 최대 변 길이.
  *
@@ -1820,7 +1820,15 @@ async function renderLip(retried) {
                 } catch (e) {
                     console.warn("입술 인식 건너뜀", e);
                 }
+                // 입술만 확대해 찍은 사진 (2026-11-29 원장님) — 얼굴이 안 보여 인식이 실패하면 입술 색으로 찾는다
+                if (!measured) {
+                    try { measured = detectLipByColor(state.photo); } catch (e) { console.warn("입술 색 인식 실패", e); }
+                } else if (measured.width / (state.photo.naturalWidth || 1) > 0.3) {
+                    // 입술이 사진 폭의 30% 넘게 = 확대 사진. 얼굴 일부(코 · 턱)만 보여 얼굴 인식이 입술을 치우치게 잡는다 — 색으로 찾은 것이 있으면 그것을
+                    try { const byColor = detectLipByColor(state.photo); if (byColor) measured = byColor; } catch (e) { console.warn("입술 색 인식 실패", e); }
+                }
             }
+            window.__lipSource = measured ? (measured.source || "face") : "none";
 
             // 퀵은 고객의 실제 입술을 그대로 쓴다. '도톰하게'는 지금 이 입술에서
             // 얼마나 도톰해지는지를 보여주는 화면이라, 표준 입술로 갈아 끼우면
@@ -1836,6 +1844,9 @@ async function renderLip(retried) {
                     state.photo.naturalWidth, state.photo.naturalHeight,
                     measured, state.eyes);
 
+            if (measured && measured.source === "color") {
+                toast("입술만 찍은 사진으로 보고 입술 색으로 자리를 잡았습니다. 어긋나면 끌어서 맞춰주세요.", 4200);
+            }
             if (!measured && wantDetect) {
                 toast(state.eyes
                     ? "입술선을 못 읽어 눈 위치로 입 자리를 잡았습니다. 끌어서 맞춰주세요."
