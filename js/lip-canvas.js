@@ -747,6 +747,8 @@
         // 유형별 중화색 (원장님 정리 그대로): 보라 → 옐로우 · 옐로우 오렌지, 푸른빛 → 오렌지, 회색 → 웜 코랄 · 오렌지,
         //   갈색(멜라닌) → 레드 오렌지 · 웜 코랄
         let showNeutral = false;
+        // 안내판은 손가락으로 끌어 옮길 수 있다 — 가린 곳(입꼬리 쪽)을 보려고 (2026-11-30 원장님)
+        let legendOff = { x: 0, y: 0 }, legendRect = null, legendDrag = null;
         const neutralCache = { key: '', layer: null, bx: 0, by: 0, info: null };
         const NEUTRAL_TYPES = {
             melanin: { name: '멜라닌 침착형', tone: '갈색 · 검은빛', fix: '레드 오렌지 · 웜 코랄', sw: ['#d9643a', '#e8806a'] },
@@ -878,7 +880,7 @@
             }
             lk.sort((p, q) => q[0] - p[0]);
             const top = lk.slice(0, Math.max(1, Math.round(lk.length * 0.25)));
-            const Lr = medianOf(top.map((v) => v[1])), Ar = medianOf(top.map((v) => v[2]));
+            const Lr = medianOf(top.map((v) => v[1])), Ar = medianOf(top.map((v) => v[2])), Br = medianOf(top.map((v) => v[3]));
 
             const N = bw * bh;
             const score = new Float32Array(N), inLip = new Float32Array(N);
@@ -887,7 +889,9 @@
             for (let i = 0; i < N; i++) {
                 const up = LM[i * 4] > 127, lo = LM[i * 4 + 1] > 127;
                 const fxo = (i % bw + bx - x0) / mw;
-                const outer = !up && !lo && EM[i * 4 + 3] > 100 && fxo > 0.12 && fxo < 0.88;   // 입꼬리 둘레 바깥은 그늘이라 넣지 않는다
+                // 입술 외곽선 안쪽만 본다 (2026-11-30 원장님: 외곽선을 정확히 따고 그 안쪽의 어두운 곳) —
+                // 예전에는 바깥 띠(입술선 침착)도 봤는데, 아랫입술 밑 그늘이 중화 부위로 칠해지던 것
+                const outer = false && EM[i * 4 + 3] > 100 && fxo > 0.12 && fxo < 0.88;
                 if (!up && !lo && !outer) continue;
                 labOf(P[i * 4], P[i * 4 + 1], P[i * 4 + 2], lab);
                 if (outer && lab[0] > Ls - 14) continue;               // 바깥 띠는 피부보다 확실히 어두울 때만 입술로 본다
@@ -908,12 +912,18 @@
                 // 내 입술의 건강한 색보다 얼마나 어둡고 붉은기가 빠졌나 (윗입술만 갈색인 경우 등)
                 // 실측 (2026-11-29): 갈색으로 침착된 윗입술은 건강한 아랫입술보다 밝기 −19 · 붉은기 −9,
                 // 건강한 입술의 윗입술은 −8 · −4, 그늘은 −12 · 0. 그래서 밝기가 11 넘게 낮을 때부터 세고, 붉은기까지 빠져야 크게 센다.
-                const dRef = Math.min(1, Math.max(0, (Lr - L - 11) / 12));
-                const aRef = Math.min(1, Math.max(0, (Ar - A - 5) / 8));
-                const sRef = dRef * (0.4 + 0.6 * aRef) + 0.15 * aRef * Math.min(1, dRef * 4);
+                // 2026-11-30 실측 (원장님이 표시한 부위): 회갈색 윗입술 = 건강한 입술보다 밝기 −9 · 붉은기 −5 · 노란기 +7,
+                // 아랫입술 양옆 = −11 · −6 · +0 / −12 · −5 · +6. 반면 그늘은 −12 · 0 · 0, 건강한 윗입술은 −8 · −4.
+                // 밝기만으로는 그늘과 구분이 안 되어 붉은기가 빠지고 노랗게(갈색) 된 정도를 함께 센다.
+                // 어둡기만 하고 색이 그대로면(그늘 · 원래 조금 어두운 윗입술) 넣지 않는다 — 붉은기가 빠졌거나 노랗게(갈색) 변해야
+                const dSum = 0.7 * (Lr - L) + 0.8 * (Ar - A) + 0.6 * Math.max(0, Bv - Br);
+                const shift = (Ar - A) + Math.max(0, Bv - Br);
+                const sRef = Math.min(1, Math.max(0, (dSum - 10) / 9)) * Math.min(1, Math.max(0, (shift - 1.5) / 4));
                 if (sRef > s) { s = sRef; }
                 if (L < Lr - 40) s *= 0.25;                                 // 입 다문 틈 · 깊은 그늘
                 if (SM[i * 4 + 3] > 100) s *= 0.3;
+                // 아랫입술 가운데 아래 가장자리는 둥글게 말려 들어가 그늘이 진다 — 중화 대상이 아니다 (2026-11-30 원장님 표시: 아랫입술은 양옆만)
+                if (lo && BM[i * 4 + 3] > 100 && fxo > 0.25 && fxo < 0.75) s *= 0.3;
                 score[i] = Math.min(1, s);
                 if (s > 0.15) {
                     kind[i] = blue >= Math.max(purple, gray * 0.85) && blue > 0.3 ? 3
@@ -942,7 +952,7 @@
                 if (s < 0) s = 0;
                 // 입꼬리 끝 그늘은 중화 대상이 아니다 (2026-11-29 원장님) — 양 끝 3% 는 0, 13% 까지 서서히
                 const ef = Math.min((i % bw + bx - x0) / mw, (x1 - (i % bw + bx)) / mw);
-                s *= ef <= 0.03 ? 0 : ef >= 0.13 ? 1 : (ef - 0.03) / 0.1;
+                s *= ef <= 0.025 ? 0 : ef >= 0.08 ? 1 : (ef - 0.025) / 0.055;
                 if (inLip[i]) {
                     cnt++; sum += s; if (s > 0.15) cov++;
                     kinds[kind[i]] += s;
@@ -959,6 +969,20 @@
                 O[i * 4 + 3] = 255 * Math.min(1, m) * fade * (0.18 + 0.66 * t);
             }
             lg.putImageData(out, 0, 0);
+            // 색소 중첩용 가림판 — 중화가 필요한 만큼 불투명 (입술 안쪽만)
+            const mask = document.createElement('canvas'); mask.width = bw; mask.height = bh;
+            {
+                const mg = mask.getContext('2d'), md = mg.createImageData(bw, bh), MD = md.data;
+                for (let i = 0; i < N; i++) {
+                    const m = mb[i]; if (m < 0.02) continue;
+                    let s = (sb[i] - 0.15) / 0.85; if (s <= 0) continue;
+                    const ef = Math.min((i % bw + bx - x0) / mw, (x1 - (i % bw + bx)) / mw);
+                    s *= ef <= 0.025 ? 0 : ef >= 0.08 ? 1 : (ef - 0.025) / 0.055;
+                    MD[i * 4] = MD[i * 4 + 1] = MD[i * 4 + 2] = 255;
+                    MD[i * 4 + 3] = 255 * Math.min(1, m) * Math.min(1, s * 1.8);
+                }
+                mg.putImageData(md, 0, 0);
+            }
 
             // 윗입술 · 아랫입술 중 한쪽만 진한 경우(윗입술만 갈색 등)도 필요도가 낮게 나오지 않게 — 진한 쪽 평균도 본다
             const avgOf = (ks) => { let a = 0, n = 0; ks.forEach((k) => { a += zone[k][0]; n += zone[k][1]; }); return n ? a / n : 0; };
@@ -986,7 +1010,7 @@
                 mixed: tot > 0 && order[1].v / tot >= 0.3 ? NEUTRAL_TYPES[KEY[order[1].k]] : null,
                 partial: lineAvg > 0.1 && lineAvg > inAvg * 1.6,
             };
-            Object.assign(neutralCache, { key, layer, bx, by, info });
+            Object.assign(neutralCache, { key, layer, mask, bx, by, info });
             return neutralCache;
         }
         /** 사진 좌표(확대 · 이동이 걸린 판)에 형광 층을 얹는다 */
@@ -1027,10 +1051,19 @@
             const noteW = info ? tctx.measureText('사진 색으로 추정한 참고용 예상입니다').width : 0;
             const boxW = Math.min(w - u, Math.max(noteW + padX * 2, padX * 2 + (labW ? labW + gap : 0) + valW + u * 1.8));
             const boxH = padX * 2 + lh * lines.length + (info ? lh * 0.4 + barH + u * 0.25 + noteU * 2.5 : 0);
-            const x = w - boxW - u * 0.6, y = u * 0.6;     // 오른쪽 위 — 비교(반반)에서도 결과 쪽에 보이게
+            // 오른쪽 위 — 비교(반반)에서도 결과 쪽에 보이게. 끌어 옮긴 만큼 비키고, 화면 밖으로는 안 나간다
+            const x = Math.min(w - boxW, Math.max(0, w - boxW - u * 0.6 + legendOff.x));
+            const y = Math.min(h - boxH, Math.max(0, u * 0.6 + legendOff.y));
+            legendRect = { x, y, w: boxW, h: boxH, x0: w - boxW - u * 0.6, y0: u * 0.6 };
             tctx.fillStyle = 'rgba(18, 16, 20, 0.78)';
             tctx.beginPath();
             if (tctx.roundRect) tctx.roundRect(x, y, boxW, boxH, u * 0.6); else tctx.rect(x, y, boxW, boxH);
+            tctx.fill();
+            // 끌 수 있다는 표시 — 위 가운데 짧은 막대
+            tctx.fillStyle = 'rgba(243, 236, 230, 0.45)';
+            tctx.beginPath();
+            const gw = u * 2.2, gh = Math.max(2, u * 0.18), gx = x + (boxW - gw) / 2, gy = y + Math.max(3, padX * 0.35);
+            if (tctx.roundRect) tctx.roundRect(gx, gy, gw, gh, gh / 2); else tctx.rect(gx, gy, gw, gh);
             tctx.fill();
             tctx.textBaseline = 'middle';
             lines.forEach((l, i) => {
@@ -1661,10 +1694,39 @@
             const alpha = (opacity / 100.0) * (density / 100.0);
             // 색소 조색: 고른 차례대로(아래 → 위) 같은 자리에 겹쳐 칠한다. 색소가 없으면 기본 색 한 가지.
             const tintLayers = pigLayers.length
-                ? pigLayers.map(function (l) { return { rgb: hexToRgb(l.hex), a: l.a / 100 }; })
-                : [{ rgb: hexToRgb(currentColor), a: 1 }];
-            tintLayers.forEach(function (L) {
+                ? pigOrdered(true).map(function (l) { return { rgb: hexToRgb(l.hex), a: l.a / 100, role: pigRoleOf(l) }; })
+                : [{ rgb: hexToRgb(currentColor), a: 1, role: 'all' }];
+            if (!tintLayers.length) return;
+            // 중화 부위를 켜고 색소를 2가지 이상 겹치면 (2026-11-30 원장님): 아래에 깐 색(중화색)은 중화 부위에만,
+            // 맨 위 색(목표색)은 입술 전체에 — 중화 부위에서만 색이 겹쳐 병치혼합으로 보인다. 중화 부위를 끄면 모두 입술 전체.
+            // 자리별 가림판: 중화 부위 = 중화 지도(중화가 필요한 만큼 진하게), 안쪽 = 맞닿는 선 가운데가 가장 진한 판
+            const nm = tintLayers.some(function (L) { return L.role === 'zone'; }) ? buildNeutralMap(w, h) : null;
+            const gmIn = tintLayers.some(function (L) { return L.role === 'inner'; }) ? tintGradMask(curves, w, h) : null;
+            const innerMask = gmIn ? (function () {
+                const c = wetBuffer('tintinner', gmIn.canvas.width, gmIn.canvas.height);
+                c.ctx.clearRect(0, 0, c.canvas.width, c.canvas.height); c.ctx.drawImage(gmIn.canvas, 0, 0);
+                return { canvas: c.canvas, x: gmIn.x, y: gmIn.y };
+            })() : null;
+            // 중화 부위 색만 따로 모아 둔다 — 마지막에 그 자리를 톤업(밝히기)하는 데 쓴다
+            const zoneAcc = nm && nm.mask ? wetBuffer('tintzoneacc', w, h) : null;
+            if (zoneAcc) zoneAcc.ctx.clearRect(0, 0, w, h);
+            const layerTarget = (k) => {
+                const role = tintLayers[k].role;
+                const m = role === 'zone' ? (nm && nm.mask ? { canvas: nm.mask, x: nm.bx, y: nm.by } : 'none')
+                    : role === 'inner' ? (innerMask || 'none') : null;
+                if (!m) return offCtx;
+                const t = wetBuffer('tintzone', w, h);
+                t.ctx.save(); t.ctx.globalCompositeOperation = 'source-over'; t.ctx.globalAlpha = 1;
+                t.ctx.clearRect(0, 0, w, h);
+                if (m !== 'none') t.ctx.drawImage(m.canvas, m.x, m.y);
+                t.ctx.globalCompositeOperation = 'source-in';
+                return t.ctx;
+            };
+            tintLayers.forEach(function (L, k) {
             L.rgb = settleColor(L.rgb);
+            const outCtx = offCtx;
+            const offCtx2 = layerTarget(k);
+            (function (offCtx) {
             offCtx.fillStyle = `rgba(${L.rgb.r}, ${L.rgb.g}, ${L.rgb.b}, ${Math.min(1, alpha * L.a)})`;
 
             // 1. 윗입술 채움
@@ -1687,6 +1749,11 @@
                 }
                 offCtx.closePath();
                 offCtx.fill();
+            }
+            })(offCtx2);
+            if (offCtx2 !== outCtx) {
+                offCtx2.restore(); outCtx.drawImage(offCtx2.canvas, 0, 0);
+                if (zoneAcc && L.role === 'zone') zoneAcc.ctx.drawImage(offCtx2.canvas, 0, 0);
             }
             });
 
@@ -1786,6 +1853,17 @@
                 layTint(grad ? 0.92 : 0.64);
             } else {
                 layTint(1);
+            }
+            // 중화 톤업 — 중화색은 어둡게 침착된 곳의 칙칙함을 지워 위 색이 맑게 올라오게 한다.
+            // 겹친 색만으로는 그 자리가 여전히 어두워 차이가 안 보여, 중화 부위만 중화색으로 부드럽게 밝힌다 (병치혼합 효과)
+            if (zoneAcc) {
+                targetCtx.globalCompositeOperation = 'soft-light';
+                targetCtx.globalAlpha = 0.9;
+                targetCtx.drawImage(zoneAcc.canvas, 0, 0);
+                targetCtx.globalCompositeOperation = 'screen';
+                targetCtx.globalAlpha = 0.2;
+                targetCtx.drawImage(zoneAcc.canvas, 0, 0);
+                targetCtx.globalCompositeOperation = 'source-over';
             }
             targetCtx.globalAlpha = 1;
             targetCtx.restore();
@@ -2298,7 +2376,11 @@
             // 어떤 기기에서 입술색만 안 올라온 적이 있는데, 그때 무엇이
             // 터졌는지 알 길이 없었다. 이제는 남긴다.
             let nInfo = null;
-            if (showNeutral) {
+            if (showNeutral && fillTint && pigOrdered(true).length) {
+                // 중화 부위 + 색소 중첩: 형광 대신 실제 중첩 결과를 (안내판은 그대로)
+                try { renderTintSimulation(aCtx, w, h, curves); } catch (e) { console.warn("입술 색 입히기 실패", e); }
+                const m0 = buildNeutralMap(w, h); nInfo = m0 ? m0.info : null;
+            } else if (showNeutral) {
                 drawPhoto(aCtx, null, true);              // 중화 부위는 맨얼굴(원래 입술) 위에
                 nInfo = drawNeutralLayer(aCtx, w, h);
             } else try {
@@ -2597,6 +2679,13 @@
             const raw = getCanvasRawPos(clientX, clientY);
             const pos = getCanvasPos(clientX, clientY);
 
+            // 0. 중화 부위 안내판 끌기
+            if (showNeutral && legendRect && raw.x >= legendRect.x && raw.x <= legendRect.x + legendRect.w && raw.y >= legendRect.y && raw.y <= legendRect.y + legendRect.h) {
+                // 지금 그려진 자리에서부터 (화면 끝에 막혀 있던 만큼은 버린다)
+                legendDrag = { sx: raw.x, sy: raw.y, ox: legendRect.x - legendRect.x0, oy: legendRect.y - legendRect.y0 };
+                return;
+            }
+
             // 1. 스플릿 바 드래그 (정확한 캔버스 화면 픽셀 기준)
             if ((viewMode === 'split' || viewMode === 'ab')) {
                 const splitX = canvas.width * splitRatio;
@@ -2656,6 +2745,11 @@
             const pos = getCanvasPos(clientX, clientY);
 
             if (isLipHealing) { lipHealAt(pos); return; }
+            if (legendDrag) {
+                legendOff = { x: legendDrag.ox + raw.x - legendDrag.sx, y: legendDrag.oy + raw.y - legendDrag.sy };
+                requestRender();
+                return;
+            }
             // 1. 스플릿 바 드래그 (정확한 캔버스 화면 픽셀 기준)
             if (isDraggingSplit) {
                 splitRatio = Math.max(0.02, Math.min(0.98, raw.x / canvas.width));
@@ -2711,6 +2805,7 @@
         }
 
         function handleEnd() {
+            legendDrag = null;
             if (isLipHealing) { isLipHealing = false; lipHealCursor = null; updateLipHealUi(); }
             if (isDraggingLip) {
                 pushUndo();
@@ -2874,7 +2969,7 @@
 
                     requestRender();
                 }
-            } else if ((isDraggingLip || isDraggingSplit) && e.touches.length === 1) {
+            } else if ((isDraggingLip || isDraggingSplit || legendDrag) && e.touches.length === 1) {
                 handleMove(e.touches[0].clientX, e.touches[0].clientY);
                 e.preventDefault();
             }
@@ -3485,7 +3580,7 @@
 
         // ── 💧 색소 조색 — 퍼마블랜드 (2026-11-12 원장님 요청) ─────────────────────
         // 어두운 입술을 원하는 색으로 만들려면 중화색 · 목표색을 겹쳐 올린다 (병치혼합).
-        // 색소를 최대 3가지까지 차례로 겹쳐 그 결과를 미리 본다. 먼저 고른 색이 아래에 깔린다.
+        // 색소를 최대 5가지까지 자리(중화 부위 · 입술 전체 · 안쪽)를 정해 겹쳐 그 결과를 미리 본다.
         // 색값은 판매처 제품 사진의 색을 눈으로 맞춘 것 — 참고용이다 (화면에도 그렇게 적는다).
         const PIGMENTS = {
             pb: [["필로우톡", "#B01840"], ["더스키 크림슨", "#9E1E28"], ["라즈베리", "#D21E5A"], ["러쉬핑크", "#E8287A"],
@@ -3501,14 +3596,35 @@
             mod: [["코튼 캔디", "#F8C0C0"], ["모드1", "#FCF650"], ["모드2", "#F49478"], ["모드3", "#F2A0B4"],
                   ["베이스1", "#FFE000"], ["베이스2", "#FF8200"], ["베이스3", "#EE3A1E"], ["베이스4", "#C81432"]],
         };
-        const PIG_MAX = 3;
+        // 레이어드 5색 (2026-11-30 원장님 · 김유미 원장님 의견): 중화 부위에만 병치혼합(3가지까지), 입술 전체, 안쪽만 진하게.
+        // 각 색은 체크로 넣고 뺄 수 있다 — 중화가 하나 · 둘 들어갈 때를 바꿔 보며, 여러 색이 들어가 톤업이 된다는 것을
+        // 손님께 보여 드리려고 (교육용으로도). 그리는 차례는 늘 중화 → 전체 → 안쪽.
+        const PIG_MAX = 5;
+        const PIG_ROLES = [['zone', '중화 부위', 3], ['all', '입술 전체', 1], ['inner', '안쪽 진하게', 1]];
+        const PIG_ROLE_ORDER = { zone: 0, all: 1, inner: 2 };
+        function pigRoleOf(l) { return PIG_ROLE_ORDER[l.role] != null ? l.role : 'all'; }
+        function pigRoleCount(r, skip) { return pigLayers.filter(function (l) { return l !== skip && pigRoleOf(l) === r; }).length; }
+        /** 새로 고른 색의 자리 — 입술 전체가 비었으면 거기(한 가지만 쓸 때 예전처럼), 다음은 중화 부위, 그다음 안쪽 */
+        function pigDefaultRole() {
+            if (!pigRoleCount('all')) return 'all';
+            if (pigRoleCount('zone') < 3) return 'zone';
+            if (!pigRoleCount('inner')) return 'inner';
+            return null;
+        }
+        /** 칠하는 차례 (중화 → 전체 → 안쪽, 같은 자리끼리는 고른 차례). onlyOn: 체크된 것만 */
+        function pigOrdered(onlyOn) {
+            return pigLayers.map(function (l, i) { return { l: l, i: i }; })
+                .filter(function (o) { return !onlyOn || o.l.on !== false; })
+                .sort(function (a, b) { return PIG_ROLE_ORDER[pigRoleOf(a.l)] - PIG_ROLE_ORDER[pigRoleOf(b.l)] || a.i - b.i; })
+                .map(function (o) { return o.l; });
+        }
         let pigGroup = 'pb';
-        function pigLabel() { return pigLayers.map(function (l) { return l.name; }).join(' + '); }
+        function pigLabel() { return pigOrdered(true).map(function (l) { return l.name; }).join(' + '); }
         window.__blPigLabel = pigLabel;
         /** 겹친 결과색 (바탕 없이 색소끼리만 겹쳤을 때) */
         function pigMixCss(layers) {
             let r = 0, g = 0, b = 0, a = 0;
-            (layers || pigLayers).forEach(function (l) {
+            (layers || pigOrdered(true)).forEach(function (l) {
                 const c = hexToRgb(l.hex), la = l.a / 100;
                 r = c.r * la + r * (1 - la); g = c.g * la + g * (1 - la); b = c.b * la + b * (1 - la);
                 a = la + a * (1 - la);
@@ -3521,17 +3637,45 @@
             const grid = document.getElementById('pigGrid');
             if (!list || !grid) return;
             list.textContent = '';
-            pigLayers.forEach(function (l, i) {
+            pigOrdered(false).forEach(function (l, i) {
                 const row = document.createElement('div');
-                row.className = 'ctrl-row pig-layer';
+                row.className = 'ctrl-row pig-layer' + (l.on === false ? ' is-off' : '');
                 const lab = document.createElement('label');
+                // 체크 — 빼지 않고 잠깐 끄고 켜며 비교 (중화 하나 · 둘)
+                const chk = document.createElement('input'); chk.type = 'checkbox'; chk.className = 'pig-on'; chk.checked = l.on !== false;
+                chk.setAttribute('aria-label', l.name + ' 넣기');
+                chk.addEventListener('change', function () { l.on = this.checked; pigRender(); if (typeof recallGloss === 'function') recallGloss(); requestRender(); });
                 const dot = document.createElement('i'); dot.className = 'pig-dot'; dot.style.background = l.hex;
                 const nm = document.createElement('b'); nm.textContent = (i + 1) + '. ' + l.name;
                 const val = document.createElement('span'); val.textContent = l.a + '%';
                 const del = document.createElement('button'); del.type = 'button'; del.className = 'pig-del';
                 del.setAttribute('aria-label', l.name + ' 빼기'); del.textContent = '빼기';
-                del.addEventListener('click', function () { pigLayers.splice(i, 1); pigChanged(); });
-                lab.appendChild(dot); lab.appendChild(nm); lab.appendChild(val); lab.appendChild(del);
+                del.addEventListener('click', function () { const k = pigLayers.indexOf(l); if (k >= 0) pigLayers.splice(k, 1); pigChanged(); });
+                lab.appendChild(chk); lab.appendChild(dot); lab.appendChild(nm); lab.appendChild(val); lab.appendChild(del);
+                // 이 색이 들어가는 자리
+                const roles = document.createElement('div'); roles.className = 'pig-roles';
+                PIG_ROLES.forEach(function (R) {
+                    const rb = document.createElement('button'); rb.type = 'button';
+                    rb.className = 'pig-role' + (pigRoleOf(l) === R[0] ? ' is-on' : '');
+                    rb.textContent = R[1];
+                    rb.addEventListener('click', function () {
+                        const mine = pigRoleOf(l);
+                        if (mine === R[0]) return;
+                        if (pigRoleCount(R[0], l) >= R[2]) {
+                            // 한 자리뿐인 곳(입술 전체 · 안쪽)은 그 자리에 있던 색과 바꾼다
+                            const other = R[2] === 1 ? pigLayers.find(function (o) { return o !== l && pigRoleOf(o) === R[0]; }) : null;
+                            if (!other) {
+                                const note = document.getElementById('pigNote');
+                                if (note) { note.textContent = '중화 부위에는 3가지까지 넣을 수 있습니다.'; note.classList.add('is-warn'); }
+                                return;
+                            }
+                            other.role = mine;
+                        }
+                        l.role = R[0];
+                        pigChanged();
+                    });
+                    roles.appendChild(rb);
+                });
                 const rng = document.createElement('input');
                 rng.type = 'range'; rng.min = '10'; rng.max = '100'; rng.step = '5'; rng.value = String(l.a);
                 rng.setAttribute('aria-label', l.name + ' 진하기');
@@ -3539,7 +3683,7 @@
                     l.a = parseFloat(this.value); val.textContent = l.a + '%';
                     pigResult(); requestRender();
                 });
-                row.appendChild(lab); row.appendChild(rng);
+                row.appendChild(lab); row.appendChild(roles); row.appendChild(rng);
                 list.appendChild(row);
             });
             if (!pigLayers.length) {
@@ -3558,16 +3702,16 @@
                 const b = document.createElement('button');
                 b.type = 'button'; b.className = 'pig-chip' + (at >= 0 ? ' is-on' : '');
                 const dot = document.createElement('i'); dot.style.background = p[1];
-                if (at >= 0) dot.textContent = String(at + 1);
+                if (at >= 0) dot.textContent = String(pigOrdered(false).indexOf(pigLayers[at]) + 1);
                 const nm = document.createElement('em'); nm.textContent = p[0];
                 b.appendChild(dot); b.appendChild(nm);
                 b.addEventListener('click', function () {
                     const note = document.getElementById('pigNote');
                     if (at >= 0) pigLayers.splice(at, 1);
-                    else if (pigLayers.length >= PIG_MAX) {
-                        if (note) { note.textContent = '최대 3가지까지 겹칠 수 있습니다. 하나를 빼고 다시 골라 주세요.'; note.classList.add('is-warn'); }
+                    else if (pigLayers.length >= PIG_MAX || !pigDefaultRole()) {
+                        if (note) { note.textContent = '최대 5가지까지 겹칠 수 있습니다 (중화 부위 3 · 입술 전체 1 · 안쪽 1). 하나를 빼고 다시 골라 주세요.'; note.classList.add('is-warn'); }
                         return;
-                    } else pigLayers.push({ name: p[0], hex: p[1], a: pigLayers.length ? 60 : 100 });
+                    } else { const role = pigDefaultRole(); pigLayers.push({ name: p[0], hex: p[1], a: role === 'all' ? 100 : 60, role: role, on: true }); }
                     if (note) { note.textContent = '화면 색은 제품 사진을 바탕으로 맞춘 참고용입니다. 실제 발색은 피부 바탕색과 기법에 따라 달라집니다.'; note.classList.remove('is-warn'); }
                     pigChanged();
                 });
@@ -3579,7 +3723,7 @@
             const dot = document.getElementById('pigResultDot'), txt = document.getElementById('pigResultTxt');
             const clr = document.getElementById('btnPigClear');
             if (dot) dot.style.background = pigMixCss() || 'transparent';
-            if (txt) txt.textContent = pigLayers.length ? ('겹친 결과 · ' + pigLayers.length + '가지') : '고른 색소 없음';
+            if (txt) txt.textContent = pigLayers.length ? ('겹친 결과 · ' + pigOrdered(true).length + '가지') : '고른 색소 없음';
             if (clr) clr.disabled = !pigLayers.length;
             const fs = document.getElementById('btnPigFavSave');
             if (fs) fs.disabled = !pigLayers.length;
@@ -3595,7 +3739,7 @@
             const raw = JSON.parse(localStorage.getItem(PIG_FAV_KEY) || '[]');
             if (Array.isArray(raw)) pigFavs = raw.filter(function (f) { return f && Array.isArray(f.layers) && f.layers.length; });
         } catch (e) { pigFavs = []; }
-        function pigFavSig(layers) { return layers.map(function (l) { return l.name + '|' + l.hex + '|' + l.a; }).join(','); }
+        function pigFavSig(layers) { return layers.map(function (l) { return l.name + '|' + l.hex + '|' + l.a + '|' + pigRoleOf(l) + '|' + (l.on === false ? 0 : 1); }).join(','); }
         function pigFavStore() {
             try { localStorage.setItem(PIG_FAV_KEY, JSON.stringify(pigFavs)); } catch (e) { /* 저장 못 하는 기기 — 이번에만 쓴다 */ }
             pigFavRender();
@@ -3605,7 +3749,7 @@
             const f = pigFavs[i];
             if (!f) return;
             pigLayers.length = 0;
-            f.layers.slice(0, PIG_MAX).forEach(function (l) { pigLayers.push({ name: l.name, hex: l.hex, a: l.a }); });
+            f.layers.slice(0, PIG_MAX).forEach(function (l) { pigLayers.push({ name: l.name, hex: l.hex, a: l.a, role: PIG_ROLE_ORDER[l.role] != null ? l.role : 'all', on: l.on !== false }); });
             pigChanged();
         }
         function pigFavRender() {
@@ -3658,7 +3802,7 @@
                 if (pigFavs.some(function (f) { return pigFavSig(f.layers) === sig; })) { say('이미 즐겨찾기에 있는 조합입니다.', true); return; }
                 if (pigFavs.length >= PIG_FAV_MAX) { say('즐겨찾기는 ' + PIG_FAV_MAX + '개까지 담을 수 있습니다. 안 쓰는 것을 삭제해 주세요.', true); return; }
                 const name = ((inp && inp.value) || '').trim().slice(0, 20) || pigLabel();
-                pigFavs.unshift({ name: name, layers: pigLayers.map(function (l) { return { name: l.name, hex: l.hex, a: l.a }; }) });
+                pigFavs.unshift({ name: name, layers: pigLayers.map(function (l) { return { name: l.name, hex: l.hex, a: l.a, role: pigRoleOf(l), on: l.on !== false }; }) });
                 if (inp) inp.value = '';
                 say('즐겨찾기에 담았습니다 — 위 「즐겨찾기 조합」 에서 한 번 눌러 바로 쓸 수 있습니다.');
                 pigFavStore();
@@ -3824,7 +3968,7 @@
             st.x = {
                 color: currentColor, tech: currentTech, opacity: opacity, natLip: natLip,
                 fillTint: fillTint, showDesignLine: showDesignLine, light: glossAngle, tintSpread: tintSpread,
-                pig: pigLayers.map(function (l) { return { name: l.name, hex: l.hex, a: l.a }; }),
+                pig: pigLayers.map(function (l) { return { name: l.name, hex: l.hex, a: l.a, role: pigRoleOf(l), on: l.on !== false }; }),
             };
             return st;
         };
@@ -3866,8 +4010,8 @@
             flip('btnToggleFillTint', fillTint, x.fillTint);
             flip('btnToggleDesignLine', showDesignLine, x.showDesignLine);
             pigLayers.length = 0;
-            (Array.isArray(x.pig) ? x.pig : []).slice(0, 3).forEach(function (l) {
-                if (l && l.hex) pigLayers.push({ name: String(l.name || ''), hex: String(l.hex), a: Math.max(10, Math.min(100, +l.a || 100)) });
+            (Array.isArray(x.pig) ? x.pig : []).slice(0, PIG_MAX).forEach(function (l) {
+                if (l && l.hex) pigLayers.push({ name: String(l.name || ''), hex: String(l.hex), a: Math.max(10, Math.min(100, +l.a || 100)), role: PIG_ROLE_ORDER[l.role] != null ? l.role : 'all', on: l.on !== false });
             });
             if (pigLayers.length) pigChanged(); else pigRender();
             syncSliders();

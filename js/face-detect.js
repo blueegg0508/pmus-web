@@ -1315,16 +1315,59 @@ export function detectLipByColor(imgEl) {
         // 위 · 옆으로는 입술 두께만큼까지 (윗입술 전체가 거뭇한 입술 — 2026-11-30 원장님 사진),
         // 아래로는 12% 까지만 — 아랫입술 밑 그늘이 입술로 붙어 아래가 뾰족해지던 것
         const reach = Math.max(2, Math.round(ch * 1.0));
-        const cBot = new Int32Array(sw).fill(-1);
-        for (let i = 0; i < N; i++) if (lab[i] === c.id) { const x = i % sw, y = (i / sw) | 0; if (y > cBot[x]) cBot[x] = y; }
-        const downMax = Math.max(1, Math.round(ch * 0.12));
+        const cBot = new Int32Array(sw).fill(-1), cTop = new Int32Array(sw).fill(sh);
+        for (let i = 0; i < N; i++) if (lab[i] === c.id) { const x = i % sw, y = (i / sw) | 0; if (y > cBot[x]) cBot[x] = y; if (y < cTop[x]) cTop[x] = y; }
+        // 붉은 덩어리가 없는 줄은 양옆 줄에서 이어 잡는다 (끝 줄 바깥은 끝 줄 값)
+        const botI = new Float32Array(sw), topI = new Float32Array(sw);
+        {
+            let last = -1;
+            for (let x = 0; x < sw; x++) {
+                if (cBot[x] < 0) continue;
+                if (last < 0) for (let k = 0; k < x; k++) { botI[k] = cBot[x]; topI[k] = cTop[x]; }
+                else for (let k = last + 1; k < x; k++) { const t = (k - last) / (x - last); botI[k] = cBot[last] + (cBot[x] - cBot[last]) * t; topI[k] = cTop[last] + (cTop[x] - cTop[last]) * t; }
+                botI[x] = cBot[x]; topI[x] = cTop[x]; last = x;
+            }
+            for (let k = last + 1; k < sw; k++) { botI[k] = cBot[last]; topI[k] = cTop[last]; }
+        }
+        // 줄마다 피부 기준색 — 사진 위 · 아래 가장자리 띠를 8칸으로 나눠 밝은 절반의 가운데 값.
+        // 한쪽이 그늘진 사진(오른쪽 볼이 어두운 등)에서 그늘진 피부가 입술로 붙던 것 (2026-11-30)
+        const Lloc = new Float32Array(sw), Aloc = new Float32Array(sw);
+        {
+            const NB = 8, ey2 = Math.max(1, Math.round(sh * 0.09)), bL = [], bA = [];
+            for (let k = 0; k < NB; k++) {
+                const xa = Math.round(sw * k / NB), xb = Math.max(xa + 1, Math.round(sw * (k + 1) / NB)), o = [];
+                for (let y = 0; y < sh; y++) {
+                    if (y >= ey2 && y < sh - ey2) continue;
+                    for (let x = xa; x < xb; x++) o.push([Lc[y * sw + x], Ac[y * sw + x]]);
+                }
+                o.sort((p, q) => q[0] - p[0]);
+                const h = o.slice(0, Math.max(1, o.length >> 1));
+                bL.push(h[h.length >> 1][0]); bA.push(med(h.map((v) => v[1])));
+            }
+            for (let x = 0; x < sw; x++) {
+                const f = (x + 0.5) / sw * NB - 0.5, k0 = Math.max(0, Math.min(NB - 1, Math.floor(f))), k1 = Math.min(NB - 1, k0 + 1);
+                const t = Math.max(0, Math.min(1, f - k0));
+                Lloc[x] = bL[k0] + (bL[k1] - bL[k0]) * t; Aloc[x] = bA[k0] + (bA[k1] - bA[k0]) * t;
+            }
+        }
+        const downMax = Math.max(1, Math.round(ch * 0.12)), upMax = Math.max(2, Math.round(ch * 0.6));
+        // 옆으로는 붉은 덩어리 끝에서 폭의 15% 까지 — 덩어리 밖 줄은 아래로 넓히지 않고(입꼬리 밑 그늘),
+        // 위로는 멀어질수록 덜 넓힌다(입꼬리로 모이는 모양)
+        const side = Math.max(1, Math.round(cw * 0.15));
         const dist = new Int32Array(N).fill(-1), q = [];
         for (let i = 0; i < N; i++) if (lab[i] === c.id) { dist[i] = 0; q.push(i); }
+        const lipColor = (p) => {
+            const x = p % sw, dL = Lloc[x] - Lc[p], dA = Ac[p] - Aloc[x];
+            return (dL > 8 && dA > -1.5) || (dL > 12 && dA > -5) || (Ac[p] - Am) > Math.max(3, thr * 0.5);
+        };
         const ok = (p) => {
             const x = p % sw, y = (p / sw) | 0;
-            if (cBot[x] >= 0 && y > cBot[x] + downMax) return false;
-            // 회갈색으로 침착된 입술은 붉은기가 피부보다 낮을 수 있다 — 충분히 어두우면 조금 덜 붉어도 넣는다
-            return (Lm - Lc[p] > 6 && Ac[p] - Am > -3) || (Lm - Lc[p] > 10 && Ac[p] - Am > -7) || (Ac[p] - Am) > Math.max(3, thr * 0.5);
+            const dx = x < c.x0 ? c.x0 - x : x > c.x1 ? x - c.x1 : 0;
+            if (dx > side) return false;
+            const tap = 1 - dx / side;
+            if (y > botI[x] + (dx ? 0 : downMax) || y < topI[x] - upMax * tap) return false;
+            // 회갈색으로 침착된 입술은 붉은기가 피부와 비슷하다 — 그 자리 피부보다 충분히 어두우면 넣는다
+            return lipColor(p);
         };
         for (let h = 0; h < q.length; h++) {
             const p = q[h], d = dist[p];
@@ -1344,6 +1387,34 @@ export function detectLipByColor(imgEl) {
             const p = st.pop(), x = p % sw, y = (p / sw) | 0;
             const nb = [x > 0 ? p - 1 : -1, x < sw - 1 ? p + 1 : -1, y > 0 ? p - sw : -1, y < sh - 1 ? p + sw : -1];
             for (const o of nb) if (o >= 0 && G[o] && !keep[o]) { keep[o] = 1; st.push(o); }
+        }
+        // 입술은 볼록한 모양 — 넓힌 덩어리의 볼록 껍질 안쪽에서 입술색인 곳은 더 넣는다.
+        // 아랫입술 양옆이 통째로 회갈색이면 붉은 덩어리 밑으로 12% 제한에 걸려 빠지던 것 (2026-11-30 원장님 사진).
+        // 아랫입술 밑 그늘은 볼록 껍질 바깥이라 들어오지 않는다.
+        {
+            const kb = new Int32Array(sw).fill(-1), kt = new Int32Array(sw).fill(sh);
+            for (let i = 0; i < N; i++) if (keep[i]) { const x = i % sw, y = (i / sw) | 0; if (y > kb[x]) kb[x] = y; if (y < kt[x]) kt[x] = y; }
+            const chain = (pick, lower) => {               // 단조 사슬 — lower: 아래 껍질(큰 y 쪽)
+                const pts = []; for (let x = 0; x < sw; x++) if (kb[x] >= 0) pts.push([x, pick[x]]);
+                const h = [];
+                for (const q of pts) {
+                    while (h.length >= 2) {
+                        const a = h[h.length - 2], b = h[h.length - 1];
+                        const cr = (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
+                        if (lower ? cr >= 0 : cr <= 0) h.pop(); else break;
+                    }
+                    h.push(q);
+                }
+                const out = new Float32Array(sw).fill(-1);
+                for (let k = 0; k + 1 < h.length; k++) for (let x = h[k][0]; x <= h[k + 1][0]; x++) out[x] = h[k][1] + (h[k + 1][1] - h[k][1]) * (x - h[k][0]) / Math.max(1, h[k + 1][0] - h[k][0]);
+                if (h.length === 1) out[h[0][0]] = h[0][1];
+                return out;
+            };
+            const hb = chain(kb, true);
+            for (let x = 0; x < sw; x++) {
+                if (kb[x] < 0 || hb[x] < 0) continue;
+                for (let y = kb[x] + 1; y <= Math.floor(hb[x]); y++) { const p = y * sw + x; if (lipColor(p)) keep[p] = 1; else break; }
+            }
         }
         let n2 = 0, gx0 = sw, gx1 = 0, gy0 = sh, gy1 = 0;
         for (let i = 0; i < N; i++) if (keep[i]) { n2++; const x = i % sw, y = (i / sw) | 0; if (x < gx0) gx0 = x; if (x > gx1) gx1 = x; if (y < gy0) gy0 = y; if (y > gy1) gy1 = y; }
@@ -1380,6 +1451,18 @@ export function detectLipByColor(imgEl) {
             iu = il = bestY;
         }
         cols.push({ top, bot, iu, il });
+    }
+    // 바깥선의 좁게 패인 곳을 메운다 — 윗입술 가운데가 피부처럼 밝으면 바깥선이 V 자로 깊게 패이던 것 (2026-11-30).
+    // 폭의 10% 보다 좁은 패임만 (위 선: 아래로 패인 곳, 아래 선: 위로 패인 곳)
+    {
+        const k = Math.max(2, Math.round(cols.length * 0.05));
+        const filt = (key, fn) => cols.map((col, i) => { if (!col) return null; let v = null; for (let d = -k; d <= k; d++) { const o = cols[i + d]; if (o) v = v == null ? o[key] : fn(v, o[key]); } return v; });
+        const t1 = filt("top", Math.min); cols.forEach((col, i) => { if (col) col._t = t1[i]; });
+        const t2 = filt("_t", Math.max); const b1 = filt("bot", Math.max); cols.forEach((col, i) => { if (col) col._b = b1[i]; });
+        const b2 = filt("_b", Math.min);
+        // 양 끝(입꼬리 쪽 15%)은 그대로 — 거기는 원래 모이는 모양이라 메우면 입꼬리가 들린다
+        const n = cols.length;
+        cols.forEach((col, i) => { if (!col || i < n * 0.15 || i > n * 0.85) return; col.top = Math.min(col.top, t2[i]); col.bot = Math.max(col.bot, b2[i]); });
     }
     // 이웃 줄과 고르게 (5칸 이동 평균), 빈 줄은 건너뜀
     const smooth = (key) => cols.map((col, i) => {

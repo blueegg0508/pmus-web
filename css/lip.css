@@ -969,6 +969,11 @@
 .pig-layer label { display: flex !important; align-items: center; gap: 8px; }
 .pig-layer label b { flex: 1 1 auto; min-width: 0; font-weight: 700; color: var(--text, #f3ece6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pig-layer label span { color: var(--accent, #c99a72); font-variant-numeric: tabular-nums; }
+.pig-on { flex: none; width: 20px; height: 20px; accent-color: var(--accent, #c99a72); margin: 0; }
+.pig-layer.is-off .pig-dot, .pig-layer.is-off label b { opacity: .4; }
+.pig-roles { display: flex; gap: 6px; margin: 6px 0 2px; flex-wrap: wrap; }
+.pig-role { flex: 1 1 0; min-height: 32px !important; padding: 0 8px; border-radius: 8px; background: transparent; border: 1px solid var(--line-2, #443b47); color: var(--text-2, #ddd3cc); font-size: 12px !important; cursor: pointer; white-space: nowrap; }
+.pig-role.is-on { background: var(--accent, #c99a72); border-color: var(--accent, #c99a72); color: #1b1418; font-weight: 700; }
 .pig-dot { width: 18px; height: 18px; border-radius: 50%; flex: none; border: 1px solid rgba(255,255,255,.25); }
 .pig-del { flex: none; min-height: 32px !important; padding: 0 10px; border-radius: 8px; background: transparent; border: 1px solid var(--line-2, #443b47); color: var(--text-2, #ddd3cc); font-size: 12px !important; cursor: pointer; }
 .pig-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 10px; }

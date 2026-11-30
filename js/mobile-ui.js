@@ -844,7 +844,7 @@
         },
         {
             // 퍼마블랜드 색소를 최대 3가지 겹쳐 본다 (2026-11-12 원장님 요청)
-            key: "mix", icon: "💧", label: "조색", title: "색소 조색 — 퍼마블랜드 · 최대 3색 겹치기",
+            key: "mix", icon: "💧", label: "조색", title: "색소 조색 — 퍼마블랜드 · 레이어드 최대 5색",
             nodes: function () { return $("cardPigment") ? [openCard("cardPigment")] : []; }
         },
         {
