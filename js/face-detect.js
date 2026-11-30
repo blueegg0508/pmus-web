@@ -1312,10 +1312,20 @@ export function detectLipByColor(imgEl) {
     // 붉은 가운데에 붙은 '피부보다 어두운' 입술까지 넓힌다 — 바깥쪽이 거뭇하게 침착된 입술(중화가 필요한 곳)이
     // 붉지 않아 빠지던 것. 가운데 덩어리에서 입술 두께의 35% 안쪽까지만, 어둡거나 조금이라도 붉은 곳만 붙인다.
     {
-        const reach = Math.max(2, Math.round(ch * 0.35));
+        // 위 · 옆으로는 입술 두께만큼까지 (윗입술 전체가 거뭇한 입술 — 2026-11-30 원장님 사진),
+        // 아래로는 12% 까지만 — 아랫입술 밑 그늘이 입술로 붙어 아래가 뾰족해지던 것
+        const reach = Math.max(2, Math.round(ch * 1.0));
+        const cBot = new Int32Array(sw).fill(-1);
+        for (let i = 0; i < N; i++) if (lab[i] === c.id) { const x = i % sw, y = (i / sw) | 0; if (y > cBot[x]) cBot[x] = y; }
+        const downMax = Math.max(1, Math.round(ch * 0.12));
         const dist = new Int32Array(N).fill(-1), q = [];
         for (let i = 0; i < N; i++) if (lab[i] === c.id) { dist[i] = 0; q.push(i); }
-        const ok = (p) => (Lm - Lc[p] > 6 && Ac[p] - Am > -3) || (Ac[p] - Am) > Math.max(3, thr * 0.5);
+        const ok = (p) => {
+            const x = p % sw, y = (p / sw) | 0;
+            if (cBot[x] >= 0 && y > cBot[x] + downMax) return false;
+            // 회갈색으로 침착된 입술은 붉은기가 피부보다 낮을 수 있다 — 충분히 어두우면 조금 덜 붉어도 넣는다
+            return (Lm - Lc[p] > 6 && Ac[p] - Am > -3) || (Lm - Lc[p] > 10 && Ac[p] - Am > -7) || (Ac[p] - Am) > Math.max(3, thr * 0.5);
+        };
         for (let h = 0; h < q.length; h++) {
             const p = q[h], d = dist[p];
             if (d >= reach) continue;
@@ -1338,7 +1348,7 @@ export function detectLipByColor(imgEl) {
         let n2 = 0, gx0 = sw, gx1 = 0, gy0 = sh, gy1 = 0;
         for (let i = 0; i < N; i++) if (keep[i]) { n2++; const x = i % sw, y = (i / sw) | 0; if (x < gx0) gx0 = x; if (x > gx1) gx1 = x; if (y < gy0) gy0 = y; if (y > gy1) gy1 = y; }
         // 너무 크게 번지면(얼굴 전체가 어두운 사진 등) 넓히지 않는다
-        if (n2 > c.n && n2 < c.n * 2.2 && (gx1 - gx0 + 1) / (gy1 - gy0 + 1) >= 1.2) {
+        if (n2 > c.n && n2 < c.n * 3.5 && (gx1 - gx0 + 1) / (gy1 - gy0 + 1) >= 1.2) {
             for (let i = 0; i < N; i++) lab[i] = keep[i] ? c.id : (lab[i] === c.id ? -1 : lab[i]);
             c.x0 = gx0; c.x1 = gx1; c.y0 = gy0; c.y1 = gy1; c.n = n2;
         }
@@ -1450,4 +1460,235 @@ export function detectLipByColor(imgEl) {
         center_x: aStat.cx, center_y: aStat.cy, width: aStat.bw, height: aStat.bh,
         img_w: W, img_h: H,
     };
+}
+/**
+ * 눈썹 한쪽만 찍은 사진에서 눈썹을 찾는다 (2026-11-30 원장님).
+ * 손님이 얼굴 전체를 보이기 싫어 눈 · 눈썹만 찍어 보내는 일이 있다. 얼굴 인식은 얼굴 전체가
+ * 보여야 돌므로, 그때는 '주변 피부보다 어두운 가로로 긴 띠' 를 눈썹으로 본다.
+ *   px : RGBA 바이트 (sw × sh) — 작게 줄인 사진
+ *   → { side, tail:[x,y], head:[x,y], up:[[x,y]×5], lo:[[x,y]×5], eye:{x,y}|null, tilt, conf } (작은 사진 좌표) 또는 null
+ *     side: 'left' = 사진 왼쪽에 놓인 눈썹(꼬리가 왼쪽), 'right' = 사진 오른쪽 눈썹(꼬리가 오른쪽)
+ */
+function browFromPixels(px, sw, sh) {
+    const N = sw * sh;
+    const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const LUT = new Float32Array(256); for (let i = 0; i < 256; i++) LUT[i] = lin(i);
+    const f = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+    const Lc = new Float32Array(N), Ac = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+        const R = LUT[px[i * 4]], G = LUT[px[i * 4 + 1]], B = LUT[px[i * 4 + 2]];
+        const fx = f((R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047), fy = f(R * 0.2126 + G * 0.7152 + B * 0.0722);
+        Lc[i] = 116 * fy - 16; Ac[i] = 500 * (fx - fy);
+    }
+    // 상자 흐리기 (적분 영상)
+    const blur = (src, r) => {
+        const I = new Float64Array((sw + 1) * (sh + 1));
+        for (let y = 0; y < sh; y++) { let row = 0; for (let x = 0; x < sw; x++) { row += src[y * sw + x]; I[(y + 1) * (sw + 1) + x + 1] = I[y * (sw + 1) + x + 1] + row; } }
+        const out = new Float32Array(N);
+        for (let y = 0; y < sh; y++) {
+            const y0 = Math.max(0, y - r), y1 = Math.min(sh, y + r + 1);
+            for (let x = 0; x < sw; x++) {
+                const x0 = Math.max(0, x - r), x1 = Math.min(sw, x + r + 1);
+                out[y * sw + x] = (I[y1 * (sw + 1) + x1] - I[y0 * (sw + 1) + x1] - I[y1 * (sw + 1) + x0] + I[y0 * (sw + 1) + x0]) / ((y1 - y0) * (x1 - x0));
+            }
+        }
+        return out;
+    };
+    // 피부 바탕: 어두운 것(털 · 눈썹)을 바탕값으로 바꿔 두 번 흐린다 — 눈썹이 바탕을 끌어내리지 않게
+    const R0 = Math.max(4, Math.round(Math.max(sw, sh) * 0.1));
+    const bg1 = blur(Lc, R0);
+    const L2 = new Float32Array(N); for (let i = 0; i < N; i++) L2[i] = Math.max(Lc[i], bg1[i]);
+    const bg = blur(L2, R0);
+    const Am = (() => { const a = Float32Array.from(Ac).sort(); return a[a.length >> 1]; })();
+    const D = new Float32Array(N);
+    let dmax = 0;
+    for (let i = 0; i < N; i++) {
+        // 입술처럼 붉은 곳은 눈썹이 아니다
+        const d = Ac[i] - Am > 9 ? 0 : bg[i] - Lc[i];
+        D[i] = d > 0 ? d : 0; if (D[i] > dmax) dmax = D[i];
+    }
+    if (dmax < 8) return null;
+    // 오츠 문턱 (어두운 쪽만)
+    const BINS = 64, hist = new Float64Array(BINS);
+    let cnt = 0;
+    for (let i = 0; i < N; i++) if (D[i] > 2) { hist[Math.min(BINS - 1, Math.floor(D[i] / dmax * BINS))]++; cnt++; }
+    let sumAll = 0; for (let k = 0; k < BINS; k++) sumAll += k * hist[k];
+    let wB = 0, sumB = 0, best = -1, bestK = 8;
+    for (let k = 0; k < BINS; k++) {
+        wB += hist[k]; if (!wB) continue;
+        const wF = cnt - wB; if (!wF) break;
+        sumB += k * hist[k];
+        const mB = sumB / wB, mF = (sumAll - sumB) / wF, bt = wB * wF * (mB - mF) * (mB - mF);
+        if (bt > best) { best = bt; bestK = k; }
+    }
+    const thr = Math.max(6, Math.min(22, (bestK + 1) / BINS * dmax));
+    let M = new Uint8Array(N);
+    for (let i = 0; i < N; i++) M[i] = D[i] > thr ? 1 : 0;
+    const morph = (src, rx, ry, grow) => {
+        const tmp = new Uint8Array(N), out = new Uint8Array(N);
+        for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+            let v = grow ? 0 : 1;
+            for (let d = -rx; d <= rx && (grow ? !v : v); d++) { const xx = Math.min(sw - 1, Math.max(0, x + d)); v = grow ? (v | src[y * sw + xx]) : (v & src[y * sw + xx]); }
+            tmp[y * sw + x] = v;
+        }
+        for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+            let v = grow ? 0 : 1;
+            for (let d = -ry; d <= ry && (grow ? !v : v); d++) { const yy = Math.min(sh - 1, Math.max(0, y + d)); v = grow ? (v | tmp[yy * sw + x]) : (v & tmp[yy * sw + x]); }
+            out[y * sw + x] = v;
+        }
+        return out;
+    };
+    // 털은 가늘고 성기다 — 가로로 넉넉히 이어 붙인 뒤 점 · 잔털을 지운다
+    const rx = Math.max(2, Math.round(sw * 0.025)), ry = Math.max(1, Math.round(sh * 0.012));
+    M = morph(morph(M, rx, ry, true), rx, ry, false);
+    M = morph(morph(M, 1, 1, false), 1, 1, true);
+    const lab = new Int32Array(N).fill(-1), comps = [];
+    for (let i = 0; i < N; i++) {
+        if (!M[i] || lab[i] >= 0) continue;
+        const id = comps.length, q = [i]; lab[i] = id;
+        let n = 0, sx = 0, sy = 0, x0 = sw, x1 = 0, y0 = sh, y1 = 0, mass = 0;
+        while (q.length) {
+            const p = q.pop(), x = p % sw, y = (p / sw) | 0;
+            n++; sx += x; sy += y; mass += D[p];
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+            if (x > 0 && M[p - 1] && lab[p - 1] < 0) { lab[p - 1] = id; q.push(p - 1); }
+            if (x < sw - 1 && M[p + 1] && lab[p + 1] < 0) { lab[p + 1] = id; q.push(p + 1); }
+            if (y > 0 && M[p - sw] && lab[p - sw] < 0) { lab[p - sw] = id; q.push(p - sw); }
+            if (y < sh - 1 && M[p + sw] && lab[p + sw] < 0) { lab[p + sw] = id; q.push(p + sw); }
+        }
+        const w = x1 - x0 + 1, h = y1 - y0 + 1;
+        comps.push({ id, n, mass, x0, x1, y0, y1, w, h, cx: sx / n, cy: sy / n });
+    }
+    const isBand = (c) => c.w >= sw * 0.22 && c.w / c.h >= 1.8 && c.h <= sh * 0.5 && c.cy <= sh * 0.85;
+    const bands = comps.filter(isBand).sort((a, b) => b.mass - a.mass);
+    if (!bands.length) return null;
+    const overlap = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) / Math.min(a.w, b.w);
+    let brow = bands[0];
+    const above = bands.filter((c) => c !== brow && c.cy < brow.cy - brow.h * 0.5 && overlap(c, brow) > 0.35 && c.mass > brow.mass * 0.2);
+    if (above.length) brow = above.sort((a, b) => a.cy - b.cy)[0];
+    const below = bands.filter((c) => c !== brow && c.cy > brow.cy + brow.h * 0.5 && overlap(c, brow) > 0.3)
+        .sort((a, b) => b.mass - a.mass);
+    const eyeC = below[0] || null;
+    // 머리카락: 가로로 길지 않은 큰 어두운 덩어리
+    const hairs = comps.filter((c) => !isBand(c) && c.n > N * 0.03 && c.y0 < brow.y1);
+
+    // 칸마다 눈썹 위 · 아래
+    const top = new Float32Array(sw).fill(NaN), bot = new Float32Array(sw).fill(NaN);
+    for (let x = brow.x0; x <= brow.x1; x++) {
+        for (let y = brow.y0; y <= brow.y1; y++) if (lab[y * sw + x] === brow.id) { if (isNaN(top[x])) top[x] = y; bot[x] = y; }
+    }
+    const cols = []; for (let x = brow.x0; x <= brow.x1; x++) if (!isNaN(top[x])) cols.push(x);
+    if (cols.length < sw * 0.18) return null;
+    const sm = (arr, x, r) => { let s = 0, k = 0; for (let d = -r; d <= r; d++) { const v = arr[x + d]; if (v === v && v !== undefined) { s += v; k++; } } return k ? s / k : NaN; };
+    const rr = Math.max(1, Math.round(cols.length * 0.04));
+    const xa = cols[0], xb = cols[cols.length - 1], span = xb - xa;
+    const th = (x) => sm(bot, x, rr) - sm(top, x, rr) + 1;
+    const endAvg = (from, to) => { let s = 0, k = 0; for (let x = Math.round(from); x <= Math.round(to); x++) { const t = th(x); if (t === t) { s += t; k++; } } return k ? s / k : 0; };
+    const tL = endAvg(xa, xa + span * 0.2), tR = endAvg(xb - span * 0.2, xb);
+    // 눈썹산: 윗선이 가장 높은 곳 (앞머리에서 2/3 쯤, 꼬리 쪽)
+    let pk = xa, pv = Infinity;
+    for (let x = xa + Math.round(span * 0.1); x <= xb - Math.round(span * 0.1); x++) { const v = sm(top, x, rr * 2); if (v < pv) { pv = v; pk = x; } }
+    const rel = (pk - (xa + xb) / 2) / (span / 2);
+    // 털 결: 앞머리 털은 위로 서고(가로 방향 변화가 큼) 꼬리 털은 옆으로 눕는다(세로 방향 변화가 큼)
+    const grain = (from, to) => {
+        let ex = 0, ey = 0;
+        for (let x = Math.max(1, Math.round(from)); x <= Math.min(sw - 2, Math.round(to)); x++) {
+            const t0 = top[x], b0 = bot[x]; if (t0 !== t0) continue;
+            for (let y = Math.max(1, t0 - 1); y <= Math.min(sh - 2, b0 + 1); y++) {
+                const i = y * sw + x;
+                const gx = Lc[i + 1] - Lc[i - 1], gy = Lc[i + sw] - Lc[i - sw];
+                ex += gx * gx; ey += gy * gy;
+            }
+        }
+        return ey > 0 ? ex / ey : 1;
+    };
+    const gL = grain(xa, xa + span * 0.3), gR = grain(xb - span * 0.3, xb);
+    let vote = 0;                        // + 이면 앞머리가 왼쪽
+    if (Math.abs(gL - gR) > 0.1 * Math.max(gL, gR)) vote += gL > gR ? 1.5 : -1.5;
+    if (Math.abs(tL - tR) > 0.15 * Math.max(tL, tR)) vote += tL > tR ? 0.5 : -0.5;
+    if (Math.abs(rel) > 0.25) vote += rel > 0 ? 1 : -1;            // 눈썹산은 꼬리 쪽에 있다
+    // 눈: 꼬리는 눈꼬리 바깥까지 나가고 앞머리는 앞눈꼬리 위에서 시작한다
+    if (eyeC) { const oL = eyeC.x0 - brow.x0, oR = brow.x1 - eyeC.x1; if (Math.abs(oL - oR) > sw * 0.06) vote += oR > oL ? 1 : -1; }
+    // 관자놀이 머리카락이 보이면 그쪽이 꼬리다 — 가장 믿을 만한 단서
+    hairs.forEach((c) => { if (c.y0 < brow.y0 && c.cx < brow.x0 + brow.w * 0.1) vote -= 3; if (c.y0 < brow.y0 && c.cx > brow.x1 - brow.w * 0.1) vote += 3; });
+    const headLeft = vote >= 0;
+    const side = headLeft ? "right" : "left";
+    const tailX = headLeft ? xb : xa, headX = headLeft ? xa : xb;
+    const F = [0.03, 0.27, 0.5, 0.73, 0.97];
+    const up = [], lo = [];
+    F.forEach((fr) => {
+        let x = Math.round(tailX + (headX - tailX) * fr);
+        x = Math.max(xa, Math.min(xb, x));
+        up.push([x, sm(top, x, rr)]); lo.push([x, sm(bot, x, rr)]);
+    });
+    let eye = null, tilt = 0;
+    if (eyeC) {
+        // 감은 눈의 속눈썹 선 양 끝으로 기울기를 잰다
+        const mid = (x) => { let a = NaN, b = NaN; for (let y = eyeC.y0; y <= eyeC.y1; y++) if (lab[y * sw + x] === eyeC.id) { if (a !== a) a = y; b = y; } return (a + b) / 2; };
+        const e0 = eyeC.x0 + Math.round(eyeC.w * 0.08), e1 = eyeC.x1 - Math.round(eyeC.w * 0.08);
+        const m0 = mid(e0), m1 = mid(e1);
+        eye = { x: eyeC.cx, y: eyeC.cy };
+        if (m0 === m0 && m1 === m1) {
+            const t = Math.atan2(m1 - m0, e1 - e0) * 180 / Math.PI;
+            if (Math.abs(t) < 25) tilt = t;
+        }
+    } else {
+        // 눈이 안 보이면 눈썹 양 끝을 잇는 선으로 사진 기울기를 어림한다 (덜 믿으므로 70% 만)
+        const lY = (sm(top, xa, rr) + sm(bot, xa, rr)) / 2, rY = (sm(top, xb, rr) + sm(bot, xb, rr)) / 2;
+        const t = Math.atan2(rY - lY, span) * 180 / Math.PI * 0.7;
+        if (t === t) tilt = Math.max(-20, Math.min(20, t));
+    }
+    let mass = 0; brow && (mass = brow.mass / brow.n);
+    return { side, headLeft, vote, up, lo, tail: [tailX, (sm(top, tailX, rr) + sm(bot, tailX, rr)) / 2], head: [headX, (sm(top, headX, rr) + sm(bot, headX, rr)) / 2],
+             eye, tilt, conf: mass / thr, box: [brow.x0, brow.y0, brow.x1, brow.y1], eyeBox: eyeC ? [eyeC.x0, eyeC.y0, eyeC.x1, eyeC.y1] : null, thr };
+}
+
+/**
+ * 눈썹 한쪽만 찍은 사진 — 얼굴 인식이 실패했을 때 쓴다.
+ * detectFaceGeometry 와 비슷한 모양으로 돌려주되 한쪽만 채운다:
+ *   { single: 'left'|'right', tilt, eye: {x,y}|null, [side]: { cx, cy, width, height, angle, pts, head, tail } }
+ * pts 는 얼굴 인식과 같은 순서 — 윗줄 5점(꼬리→머리), 아랫줄 5점(꼬리→머리).
+ */
+export function detectBrowByColor(imgEl) {
+    const W = imgEl.naturalWidth || imgEl.width, H = imgEl.naturalHeight || imgEl.height;
+    if (!W || !H) return null;
+    const S = Math.min(1, 320 / Math.max(W, H));
+    const sw = Math.max(16, Math.round(W * S)), sh = Math.max(16, Math.round(H * S));
+    const cv = document.createElement("canvas"); cv.width = sw; cv.height = sh;
+    const g = cv.getContext("2d", { willReadFrequently: true });
+    g.drawImage(imgEl, 0, 0, sw, sh);
+    const px = g.getImageData(0, 0, sw, sh).data;
+    cv.width = 0; cv.height = 0;
+    const r = browFromPixels(px, sw, sh);
+    if (!r || !(r.conf > 0.6)) return null;
+    const kx = W / sw, ky = H / sh;
+    const P = (p) => [Math.round(p[0] * kx * 10) / 10, Math.round(p[1] * ky * 10) / 10];
+    const pts = r.up.map(P).concat(r.lo.map(P));
+    const tail = P(r.tail), head = P(r.head);
+    const ys = pts.map((p) => p[1]);
+    const brow = {
+        cx: pts.reduce((a, p) => a + p[0], 0) / pts.length,
+        cy: pts.reduce((a, p) => a + p[1], 0) / pts.length,
+        width: Math.hypot(head[0] - tail[0], head[1] - tail[1]),
+        height: Math.max(1, Math.max.apply(null, ys) - Math.min.apply(null, ys)),
+        angle: (Math.atan2(head[1] - tail[1], head[0] - tail[0]) * 180) / Math.PI,
+        pts,
+        head, tail,
+    };
+    // detectFaceGeometry().brows 와 같은 자리에 담는다 — state.brows 로 그대로 쓴다
+    const out = { single: r.side, tilt: r.tilt, source: "color", eye: r.eye ? { x: r.eye.x * kx, y: r.eye.y * ky } : null };
+    out[r.side] = brow;
+    return out;
+}
+
+/** 한쪽 눈썹의 앞머리 · 꼬리 방향을 뒤집는다 (자동 판단이 틀렸을 때 원장님이 누른다) */
+export function flipSingleBrow(geo) {
+    if (!geo || !geo.single) return geo;
+    const from = geo.single, to = from === "left" ? "right" : "left";
+    const b = geo[from];
+    const up = b.pts.slice(0, 5).reverse(), lo = b.pts.slice(5, 10).reverse();
+    const nb = Object.assign({}, b, { pts: up.concat(lo), head: b.tail, tail: b.head, angle: (b.angle + 180) % 360 });
+    const out = { single: to, tilt: geo.tilt, source: geo.source, eye: geo.eye };
+    out[to] = nb;
+    return out;
 }

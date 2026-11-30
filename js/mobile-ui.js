@@ -715,6 +715,22 @@
            ["btnResetContour", "↺ 원본복원"]]
     ).forEach(function (p) { move(chips, pick(p[0], p[1])); });
 
+    // 눈썹 한쪽만 찍은 사진 (2026-11-30) — 옮길 대상은 하나뿐이라 고르는 칩을 감추고,
+    // 앞머리 · 꼬리 방향을 자동으로 잘못 봤을 때 뒤집는 칩을 둔다.
+    if (isBrow && window.CFG && (window.CFG.single_side === "left" || window.CFG.single_side === "right")) {
+        ["btnBrowMoveBoth", "btnBrowMoveAuto", "btnBrowMoveLeft", "btnBrowMoveRight"].forEach(function (id) {
+            var b = document.getElementById(id); if (b) b.style.display = "none";
+        });
+        var btnFlip = el("button", "chip-btn", "↔ 앞머리 방향");
+        btnFlip.type = "button";
+        btnFlip.id = "btnBrowFlip";
+        btnFlip.className = (document.getElementById("btnReset") || {}).className || "";
+        btnFlip.addEventListener("click", function () {
+            try { window.parent.postMessage({ type: "mui:flipBrow" }, "*"); } catch (e) {}
+        });
+        chips.insertBefore(btnFlip, chips.firstChild);
+    }
+
     /**
      * 입술 탭 아이콘 (2026-11-20 원장님) — 입술 모양에서 고르는 쪽은 진한 실선, 다른 쪽은 점선.
      * 윗입술 탭은 윗입술이, 아랫입술 탭은 아랫입술이 진하다. 다른 선 아이콘과 같은 크기 · 굵기 계열.

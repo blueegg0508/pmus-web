@@ -252,8 +252,11 @@
         let startX, startY;
         let browMoveTarget = 'both'; // 'both' | 'auto' | 'left' | 'right'
         let activeBrowDrag = 'both'; // 'both' | 'left' | 'right'
+        /** 눈썹 한쪽만 찍은 사진이면 그쪽 하나만 그리고 옮긴다 (2026-11-30) */
+        const ONE = (CFG.single_side === 'left' || CFG.single_side === 'right') ? CFG.single_side : null;
 
         function determineActiveBrowDrag(pos) {
+            if (ONE) return ONE;
             if (browMoveTarget === 'both') return 'both';
             if (browMoveTarget === 'left') return 'left';
             if (browMoveTarget === 'right') return 'right';
@@ -1705,20 +1708,24 @@
                     const drawRImg = applyErase(archWarp(shapeExtra(peakWarp(getProcessedEyebrow(rawRImg, curHex, gR.round), rawRImg, gR.peak, false, kR), rawRImg, gR, false, kR), gR, false, kR), eraseMarks.right);
 
                     // 왼쪽 눈썹
+                    if (ONE !== 'right') {
                     ctx.save();
                     ctx.translate(gL.x, gL.y);
                     ctx.rotate(gL.rot * Math.PI / 180.0);
                     ctx.globalAlpha = gL.alpha;
                     drawBrowImg(ctx, drawLImg, gL);
                     ctx.restore();
+                    }
 
                     // 오른쪽 눈썹
+                    if (ONE !== 'left') {
                     ctx.save();
                     ctx.translate(gR.x, gR.y);
                     ctx.rotate(gR.rot * Math.PI / 180.0);
                     ctx.globalAlpha = gR.alpha;
                     drawBrowImg(ctx, drawRImg, gR);
                     ctx.restore();
+                    }
 
                     // 지우는 중: 손가락 자리에 지우개 크기 동그라미
                     if (isErasing && eraseCursor) {
@@ -2089,8 +2096,8 @@
                 ctx.fill(); ctx.stroke();
                 ctx.restore();
             };
-            one(gL, R && R.left, rawLImg, true);
-            one(gR, R && R.right, rawRImg, false);
+            if (ONE !== 'right') one(gL, R && R.left, rawLImg, true);
+            if (ONE !== 'left') one(gR, R && R.right, rawRImg, false);
         }
 
         function setupControls() {

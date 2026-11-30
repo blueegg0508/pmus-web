@@ -479,7 +479,7 @@
             if (!pts || pts.length < 10) return;
             try {
                 const e = brows.eyes, el = e && e.left, er = e && e.right;
-                const eyeDist = el && er ? Math.hypot(er.x - el.x, er.y - el.y) : 0;
+                const eyeDist = el && er ? Math.hypot(er.x - el.x, er.y - el.y) : (brows.eyeDist || 0);   // 한쪽 사진은 어림값
                 const eye = e && e[side] ? [e[side].x, e[side].y] : null;
                 const piece = eraseOne(img, W, H, pts, scale || 1, eye, eyeDist);
                 if (piece) res.push(piece);

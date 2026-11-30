@@ -473,6 +473,18 @@ export function buildEyebrowConfig(browImg, imgW, imgH, eyes, settings = {}) {
     // 검출한 길이보다 살짝 길게 잡는다.
     const browCover = g("brow_cover", 1.1);
 
+    // 눈썹 한쪽만 찍은 사진 (2026-11-30) — 잰 눈썹 하나에 맞춰 얹는다.
+    // 다른 쪽은 같은 자리에 두고 편집 화면이 그리지 않는다 (CFG.single_side).
+    let single = null;
+    if (brows && brows.single) {
+        const b = brows[brows.single];
+        const ok = b && isFinite(b.width) && b.width > imgW * 0.08 && b.width < imgW * 1.05
+            && isFinite(b.cx) && isFinite(b.cy) && b.head && b.tail;
+        single = ok ? { b, tilt: isFinite(brows.tilt) ? brows.tilt : 0 } : null;
+        brows = null;
+        eyes = null;
+    }
+
     // ── 크기 계산 ──
     // 원본(app.py)은 눈썹 너비를 '이미지 너비 × 0.352' 로 잡는다. 이는 얼굴이
     // 화면을 꽉 채운 크롭 사진을 전제한 값이라, 폰으로 찍은 상반신 사진에서는
@@ -527,7 +539,7 @@ export function buildEyebrowConfig(browImg, imgW, imgH, eyes, settings = {}) {
 
     const eyeDist = eyes ? rawEyeDist : 0;
     const measuredW = brows ? (brows.left.width + brows.right.width) / 2 * browCover : 0;
-    let baseBrowW = measuredW || (eyes ? eyeDist * 1.03 : imgW * 0.352);
+    let baseBrowW = single ? single.b.width * browCover : (measuredW || (eyes ? eyeDist * 1.03 : imgW * 0.352));
     // 굵기는 원래 눈썹 길이 기준 그대로 둔다. 앞머리를 앞눈꼬리에 맞추면 길이가
     // 늘어나는데, 굵기까지 같은 비율로 불면 디자인이 뭉툭해진다.
     let thickBaseW = baseBrowW;
@@ -552,7 +564,19 @@ export function buildEyebrowConfig(browImg, imgW, imgH, eyes, settings = {}) {
 
     // ── 위치 계산 ──
     let leftX, leftY, rightX, rightY, tiltDeg;
-    if (brows) {
+    if (single) {
+        // 앞머리는 잰 자리에 두고, 넉넉히 잡은 길이만큼 꼬리 쪽으로 늘린다
+        const b = single.b;
+        const dx = b.tail[0] - b.head[0], dy = b.tail[1] - b.head[1];
+        const len = Math.hypot(dx, dy) || 1;
+        const px0 = b.head[0] + (dx / len) * targetW / 2;
+        const py0 = b.head[1] + (dy / len) * targetW / 2 + (b.cy - (b.head[1] + b.tail[1]) / 2);
+        tiltDeg = single.tilt;
+        leftX  = px0 + horiz - spacing / 2.0;
+        rightX = px0 + horiz + spacing / 2.0;
+        leftY  = py0 + vert + g("left_y_offset", 0);
+        rightY = py0 + vert + g("right_y_offset", 0);
+    } else if (brows) {
         // 기울기는 고개가 돌아간 정도(눈 선)를 쓴다. 눈썹 하나하나의 각도는
         // 디자인이 이미 품고 있어서, 거기에 또 얹으면 꼬리가 과하게 들린다.
         tiltDeg = eyes
