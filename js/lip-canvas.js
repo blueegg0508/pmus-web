@@ -869,20 +869,59 @@
             }
             if (sL.length < 20) return null;
             const Ls = medianOf(sL), As = medianOf(sA);
+            // 조명 보정 — 한쪽에서 빛이 들어 입술 한쪽이 통째로 밝거나 어두운 사진. 세로줄마다 입 둘레 피부 밝기를 재어
+            // 그 차이만큼 입술 밝기를 맞춘다 (2026-11-30 원장님 사진: 왼쪽이 밝아 왼쪽 침착이 빠지던 것)
+            const shade = new Float32Array(bw);
+            {
+                const colL = [];
+                for (let x = 0; x < bw; x++) {
+                    const v = [];
+                    for (let y = 0; y < bh; y += 2) { const i = y * bw + x; if (RM[i * 4 + 3] >= 200) { labOf(P[i * 4], P[i * 4 + 1], P[i * 4 + 2], lab); v.push(lab[0]); } }
+                    if (v.length >= 4) { v.sort((a, b) => a - b); colL.push(v[Math.floor(v.length * 0.7)]); } else colL.push(NaN);
+                }
+                const ok = colL.filter((v) => !isNaN(v));
+                if (ok.length > bw * 0.4) {
+                    const fill = medianOf(ok), k = Math.max(2, Math.round(bw / 16));
+                    const c0 = colL.map((v) => isNaN(v) ? fill : v), sm = new Float32Array(bw);
+                    for (let x = 0; x < bw; x++) { let a = 0, n = 0; for (let d = -k; d <= k; d++) { const xx = x + d; if (xx >= 0 && xx < bw) { a += c0[xx]; n++; } } sm[x] = a / n; }
+                    let mean = 0; for (let x = 0; x < bw; x++) mean += sm[x]; mean /= bw;
+                    for (let x = 0; x < bw; x++) shade[x] = sm[x] - mean;
+                }
+            }
             // 입술 안에서 가장 건강한 부분 — 붉은기 + 밝기가 높은 위 25% 의 가운데 값.
             // 윗입술만 어둡고 아랫입술은 분홍인 분처럼, 피부보다 '건강한 내 입술색' 과 견줘야 어두운 곳이 정확히 잡힌다.
             const lk = [];
-            for (let i = 0, N0 = bw * bh; i < N0; i += 2) {
+            for (let i0 = 0, N0 = bw * bh; i0 < N0; i0 += 2) {
+                const i = i0;
                 if (LM[i * 4] < 128 && LM[i * 4 + 1] < 128) continue;
                 labOf(P[i * 4], P[i * 4 + 1], P[i * 4 + 2], lab);
                 if (lab[0] > Ls + 4) continue;                       // 빛 반사
-                lk.push([lab[1] + 0.35 * lab[0], lab[0], lab[1], lab[2]]);
+                const Lq = lab[0] - shade[i0 % bw];
+                lk.push([lab[1] + 0.35 * Lq, Lq, lab[1], lab[2]]);
             }
             lk.sort((p, q) => q[0] - p[0]);
             const top = lk.slice(0, Math.max(1, Math.round(lk.length * 0.25)));
             const Lr = medianOf(top.map((v) => v[1])), Ar = medianOf(top.map((v) => v[2])), Br = medianOf(top.map((v) => v[3]));
 
             const N = bw * bh;
+            // 세로줄마다 윗입술 · 아랫입술이 차지하는 범위 — 바깥선에서 얼마나 떨어졌나(위치) 를 재려고
+            const uT = new Int32Array(bw).fill(-1), uB = new Int32Array(bw).fill(-1), dT = new Int32Array(bw).fill(-1), dB = new Int32Array(bw).fill(-1);
+            for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+                const o = (y * bw + x) * 4;
+                if (LM[o] > 127) { if (uT[x] < 0) uT[x] = y; uB[x] = y; }
+                if (LM[o + 1] > 127) { if (dT[x] < 0) dT[x] = y; dB[x] = y; }
+            }
+            // 윗입술 바깥쪽의 침착 정도 (사진 전체가 침착된 입술인지 — 아니면 위치만으로 칠하지 않는다)
+            let pigSum = 0, pigN = 0;
+            for (let y = 0; y < bh; y += 2) for (let x = 0; x < bw; x += 2) {
+                const o = (y * bw + x) * 4;
+                if (LM[o] <= 127 || uB[x] - uT[x] < 2 || (y - uT[x]) / (uB[x] - uT[x]) > 0.7) continue;
+                labOf(P[o], P[o + 1], P[o + 2], lab);
+                if (lab[0] > Ls + 4) continue;
+                pigSum += (Lr - (lab[0] - shade[x])) + (Ar - lab[1]); pigN++;
+            }
+            const pigLevel = pigN ? pigSum / pigN : 0;
+            const imgGate = Math.min(1, Math.max(0, (pigLevel - 10) / 6));
             const score = new Float32Array(N), inLip = new Float32Array(N);
             const kind = new Uint8Array(N);       // 0 없음 · 1 멜라닌 · 2 보라 · 3 푸른 · 4 회색
             const rim = new Uint8Array(N);        // 입술 라인 바로 바깥의 어두운 띠 (입술선 침착)
@@ -896,8 +935,8 @@
                 labOf(P[i * 4], P[i * 4 + 1], P[i * 4 + 2], lab);
                 if (outer && lab[0] > Ls - 14) continue;               // 바깥 띠는 피부보다 확실히 어두울 때만 입술로 본다
                 inLip[i] = 1; if (outer) rim[i] = 1;
-                const L = lab[0], A = lab[1], Bv = lab[2];
-                if (L > Ls + 4) continue;                                   // 반짝이는 빛 반사
+                if (lab[0] > Ls + 4) continue;                              // 반짝이는 빛 반사
+                const L = lab[0] - shade[i % bw], A = lab[1], Bv = lab[2];
                 const C = Math.hypot(A, Bv), hue = Math.atan2(Bv, A) * 180 / Math.PI;
                 const dark = Math.min(1, Math.max(0, (Ls - L - 14) / 22));    // 피부보다 얼마나 어두운가
                 const purple = C > 6 ? Math.min(1, Math.max(0, (4 - hue) / 20)) * (hue > -70 ? 1 : 0) : 0;
@@ -916,14 +955,28 @@
                 // 아랫입술 양옆 = −11 · −6 · +0 / −12 · −5 · +6. 반면 그늘은 −12 · 0 · 0, 건강한 윗입술은 −8 · −4.
                 // 밝기만으로는 그늘과 구분이 안 되어 붉은기가 빠지고 노랗게(갈색) 된 정도를 함께 센다.
                 // 어둡기만 하고 색이 그대로면(그늘 · 원래 조금 어두운 윗입술) 넣지 않는다 — 붉은기가 빠졌거나 노랗게(갈색) 변해야
-                const dSum = 0.7 * (Lr - L) + 0.8 * (Ar - A) + 0.6 * Math.max(0, Bv - Br);
-                const shift = (Ar - A) + Math.max(0, Bv - Br);
-                const sRef = Math.min(1, Math.max(0, (dSum - 10) / 9)) * Math.min(1, Math.max(0, (shift - 1.5) / 4));
-                if (sRef > s) { s = sRef; }
+                // 2026-11-30 원장님이 사진 3장에 직접 표시한 중화 부위로 맞춘 식 (로지스틱 회귀):
+                // 표시한 곳은 ① 내 건강한 입술색보다 어둡고 ② 윗입술 · 바깥선 쪽 ③ 아랫입술은 양옆 · 바깥 쪽이었다.
+                // 노랗게(주황) 밝은 윗입술 가운데 · 치아 옆 안쪽은 표시하지 않으셨다 — 그래서 노란기는 빼는 쪽으로 센다.
+                const x = i % bw, y = (i / bw) | 0;
+                let edge = 0.5, isUp = up ? 1 : 0;
+                if (up && uB[x] > uT[x]) edge = (y - uT[x]) / (uB[x] - uT[x]);
+                else if (lo && dB[x] > dT[x]) edge = (dB[x] - y) / (dB[x] - dT[x]);
+                const side = Math.min(1, Math.abs(fxo - 0.5) * 2);
+                const dL = Lr - L, dA = Ar - A, dBv = Bv - Br;
+                const z = 0.082 * dL - 0.114 * dBv - 0.258 * Math.max(0, dBv) + 2.716 * isUp - 2.628 * edge + 0.063 * side
+                    - 1.705 * isUp * edge + 1.383 * (1 - isUp) * side - 0.543 * (1 - isUp) * edge - 0.392;
+                const pr = 1 / (1 + Math.exp(-z));
+                // 실제로 어두워졌거나 붉은기가 빠진 곳만, 그리고 침착된 입술인 사진에서만
+                // 아랫입술: 원장님이 표시한 침착은 회색 · 푸른빛(노란기 ≤ 0)이고, 표시하지 않은 아랫입술 바깥 그늘은 노르스름했다(+1 ~ +4)
+                const warm = isUp ? 1 : Math.min(1, Math.max(0, (2.5 - dBv) / 3));
+                const gate = Math.min(1, Math.max(0, (dL + dA - 6) / 6)) * imgGate * warm;
+                const sM = Math.min(1, Math.max(0, (pr * gate - 0.3) / 0.4));
+                // 위치와 상관없이 아주 진하게 침착된 곳(점 · 진한 갈색)은 넣는다
+                const sDeep = Math.min(1, Math.max(0, (dL + 0.8 * Math.max(0, dA) - 22) / 10));
+                s = Math.max(sM, sDeep);
                 if (L < Lr - 40) s *= 0.25;                                 // 입 다문 틈 · 깊은 그늘
-                if (SM[i * 4 + 3] > 100) s *= 0.3;
-                // 아랫입술 가운데 아래 가장자리는 둥글게 말려 들어가 그늘이 진다 — 중화 대상이 아니다 (2026-11-30 원장님 표시: 아랫입술은 양옆만)
-                if (lo && BM[i * 4 + 3] > 100 && fxo > 0.25 && fxo < 0.75) s *= 0.3;
+                if (SM[i * 4 + 3] > 100) s *= 0.4;
                 score[i] = Math.min(1, s);
                 if (s > 0.15) {
                     kind[i] = blue >= Math.max(purple, gray * 0.85) && blue > 0.3 ? 3
@@ -1697,6 +1750,11 @@
                 ? pigOrdered(true).map(function (l) { return { rgb: hexToRgb(l.hex), a: l.a / 100, role: pigRoleOf(l) }; })
                 : [{ rgb: hexToRgb(currentColor), a: 1, role: 'all' }];
             if (!tintLayers.length) return;
+            // 중화 부위를 켜 둔 채 틴트 채움을 누르면 — 중화 부위 자리의 색이 하나도 없을 때는 고른 색을 모두 중화 부위에만 입힌다
+            // (2026-11-30 원장님: 중화 부위 + 틴트 채움인데 입술 전체가 채워지던 것). 중화 부위를 끄면 다시 자리대로(입술 전체).
+            if (showNeutral && !tintLayers.some(function (L) { return L.role === 'zone'; })) tintLayers.forEach(function (L) { L.role = 'zone'; });
+            // 중화 부위에만 입힐 때는 기법의 그라데이션(틴트립: 맞닿는 선이 진하고 바깥이 옅음)을 걸지 않는다 — 바깥쪽 중화 부위가 지워지던 것
+            const zoneOnly = tintLayers.every(function (L) { return L.role === 'zone'; });
             // 중화 부위를 켜고 색소를 2가지 이상 겹치면 (2026-11-30 원장님): 아래에 깐 색(중화색)은 중화 부위에만,
             // 맨 위 색(목표색)은 입술 전체에 — 중화 부위에서만 색이 겹쳐 병치혼합으로 보인다. 중화 부위를 끄면 모두 입술 전체.
             // 자리별 가림판: 중화 부위 = 중화 지도(중화가 필요한 만큼 진하게), 안쪽 = 맞닿는 선 가운데가 가장 진한 판
@@ -1729,27 +1787,16 @@
             (function (offCtx) {
             offCtx.fillStyle = `rgba(${L.rgb.r}, ${L.rgb.g}, ${L.rgb.b}, ${Math.min(1, alpha * L.a)})`;
 
-            // 1. 윗입술 채움
-            if (closedUpper && closedUpper.length > 2) {
-                offCtx.beginPath();
-                offCtx.moveTo(closedUpper[0][0], closedUpper[0][1]);
-                for (let i = 1; i < closedUpper.length; i++) {
-                    offCtx.lineTo(closedUpper[i][0], closedUpper[i][1]);
-                }
+            // 윗입술 · 아랫입술을 한 번에 칠한다 — 중화 부위 가림판(source-in) 위에 두 번 나눠 칠하면
+            // 두 번째 칠이 첫 번째(윗입술)를 지워 중화 부위에 색이 거의 안 올라가던 것 (2026-11-30)
+            offCtx.beginPath();
+            [closedUpper, closedLower].forEach(function (lp) {
+                if (!lp || lp.length <= 2) return;
+                offCtx.moveTo(lp[0][0], lp[0][1]);
+                for (let i = 1; i < lp.length; i++) offCtx.lineTo(lp[i][0], lp[i][1]);
                 offCtx.closePath();
-                offCtx.fill();
-            }
-
-            // 2. 아랫입술 채움
-            if (closedLower && closedLower.length > 2) {
-                offCtx.beginPath();
-                offCtx.moveTo(closedLower[0][0], closedLower[0][1]);
-                for (let i = 1; i < closedLower.length; i++) {
-                    offCtx.lineTo(closedLower[i][0], closedLower[i][1]);
-                }
-                offCtx.closePath();
-                offCtx.fill();
-            }
+            });
+            offCtx.fill();
             })(offCtx2);
             if (offCtx2 !== outCtx) {
                 offCtx2.restore(); outCtx.drawImage(offCtx2.canvas, 0, 0);
@@ -1820,7 +1867,7 @@
             // (2026-11-21 원장님) 예전에는 입 다문 선을 굵게 그어 흐린 띠로 진하기를 정해, 띠 가장자리에
             // 진하고 옅은 경계가 줄처럼 보였다. 이제는 두 입술이 맞닿는 선의 '정 가운데' 를 가장 진하게 두고,
             // 입술 모양을 따라 — 세로로는 맞닿는 선 → 바깥 경계, 가로로는 가운데 → 입꼬리 — 고르게 옅어진다.
-            if (currentTech === 'tint_lip') {
+            if (currentTech === 'tint_lip' && !zoneOnly) {
                 layTint(0.02 + 0.16 * (tintSpread / 100));          // 바깥 경계에 깔리는 옅은 바탕 — 번지게 할수록 조금 더
                 const gm = tintGradMask(curves, w, h);
                 if (gm) {
@@ -1837,7 +1884,7 @@
                 }
                 layTint(1.1);
                 layTint(0.45);
-            } else if (currentTech !== 'full_lip') {
+            } else if (currentTech !== 'full_lip' && !zoneOnly) {
                 const grad = false;
                 layTint(grad ? 0.2 : 0.36);
                 const bb = lipBounds(curves);
@@ -2376,7 +2423,7 @@
             // 어떤 기기에서 입술색만 안 올라온 적이 있는데, 그때 무엇이
             // 터졌는지 알 길이 없었다. 이제는 남긴다.
             let nInfo = null;
-            if (showNeutral && fillTint && pigOrdered(true).length) {
+            if (showNeutral && fillTint) {
                 // 중화 부위 + 색소 중첩: 형광 대신 실제 중첩 결과를 (안내판은 그대로)
                 try { renderTintSimulation(aCtx, w, h, curves); } catch (e) { console.warn("입술 색 입히기 실패", e); }
                 const m0 = buildNeutralMap(w, h); nInfo = m0 ? m0.info : null;
