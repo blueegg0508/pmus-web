@@ -523,12 +523,15 @@
                 if (T[x] < 0 || B[x] < 0) continue;
                 const headSide = tailLeft ? x > pA : x < pA;
                 const u = Math.abs(x - pA) / (headSide ? rHeadA : rTailA);
-                const wA = headSide ? clampN(1 - u, 0, 1) : 1 - ss(0, 0.95, u);
+                // 앞머리 쪽 (2026-12-02 김유미 원장님 "앞머리까지 같이 두꺼워진다"): 앞머리에서 산까지의 35% (앞머리 부분)는
+                //   그대로 두고, 거기서부터 산까지 윗선의 경사만 곧게 올린다.
+                const wA = headSide ? clampN((0.65 - u) / 0.65, 0, 1) : 1 - ss(0, 0.95, u);
                 // 2026-11-26: 예전 70 이 새 100 (최대) — 더 두꺼우면 부자연스럽다. 얇게(-) 쪽은 그대로
                 dA[x] = (A / 100) * tp * (A > 0 ? 0.42 : 0.6) * wA;
             }
             if (A) {
                 const kk = Math.max(2, Math.round(span * 0.06));
+                const hold = dA.map((v) => v === 0);                    // 앞머리 그대로인 줄 — 고를 때 번져 들어가지 않게
                 for (let pass = 0; pass < 2; pass++) {
                     const c = dA.slice();
                     for (let x = x0; x <= x1; x++) {
@@ -537,6 +540,8 @@
                         dA[x] = n ? sum / n : c[x];
                     }
                 }
+                // 앞머리 쪽 그대로인 줄은 0 으로 되돌린다 (꼬리 쪽은 원래 0 으로 줄어드는 곳이라 그대로 둔다)
+                for (let x = 0; x < w; x++) if (hold[x] && (tailLeft ? x > pA : x < pA)) dA[x] = 0;
             }
             const T2 = new Float32Array(w);
             for (let x = 0; x < w; x++) T2[x] = T[x] >= 0 ? T[x] - dA[x] : -1;

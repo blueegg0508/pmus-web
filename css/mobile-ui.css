@@ -1441,3 +1441,50 @@ html.mui-on.mui-land-phone .mui-sheet .mui-lock svg { width: 15px; height: 15px;
 html.mui-on.mui-land-phone .mui-sheet .mui-step-btn,
 html.mui-on.mui-land-phone .mui-sheet .mui-favstar { min-width: 28px !important; min-height: 28px !important; padding: 2px !important; }
 html.mui-on.mui-land-phone .mui-sheet .ctrl-row label > li-t { white-space: nowrap; font-size: 12px; }
+
+
+/* ── 상담 히스토리 카드: 사진 왼쪽 · 단추 오른쪽 (2026-12-02 원장님 "태블릿에서 너무 안 예쁘다") ──
+   예전에는 카드 두 줄(2열)에 사진 · 이름표 · 단추를 세로로 쌓아, 좁은 칸에서 '예상 디자인' 이 한 글자씩
+   꺾이고 단추 글자가 세로로 늘어섰다. 카드를 한 줄에 하나, 사진은 왼쪽 · 정보와 단추는 오른쪽에 둔다. */
+html.mui-on .mui-panes .history-container {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+}
+html.mui-on .mui-panes .history-card {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-areas: "thumb info" "thumb actions";
+    grid-template-rows: auto 1fr;
+    column-gap: 12px;
+    row-gap: 10px;
+    align-items: start;
+}
+html.mui-on .mui-panes .history-card:hover { transform: none; }
+html.mui-on .mui-panes .history-card-thumb-wrap {
+    grid-area: thumb;
+    max-height: 34vh;
+}
+html.mui-on .mui-panes .history-card-thumb { max-height: 34vh; }
+html.mui-on .mui-panes .history-card-info {
+    grid-area: info;
+    margin-top: 0 !important;
+    padding-bottom: 8px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+}
+html.mui-on .mui-panes .history-card-tag,
+html.mui-on .mui-panes .history-card-time { white-space: nowrap; }
+html.mui-on .mui-panes .history-card-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+html.mui-on .mui-panes .history-card-actions {
+    grid-area: actions;
+    margin-top: 0;
+    flex-direction: column;
+    gap: 8px;
+}
+html.mui-on .mui-panes .history-card-actions .btn-card-action {
+    flex: 0 0 auto;
+    width: 100%;
+    white-space: nowrap;
+}

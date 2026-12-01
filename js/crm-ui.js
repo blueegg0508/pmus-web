@@ -15,8 +15,8 @@
  * =========================================================================
  */
 
-import * as Store from "./crm-store.js?v=219";
-import * as Remind from "./remind.js?v=219";
+import * as Store from "./crm-store.js?v=220";
+import * as Remind from "./remind.js?v=220";
 
 const $ = (id) => document.getElementById(id);
 

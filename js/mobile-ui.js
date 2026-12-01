@@ -1947,8 +1947,11 @@
         // 원래 눈썹이 진한 고객은 이것부터 낮춰야 디자인이 보인다 — 맨 위에 둔다.
         // 순서 (2026-10-11 원장님): 컬러 → 투명도 → 기존 눈썹 진하기 → 간격 → 길이 → 두께 → 각도 → 위아래
         // 색상 진하기(투명도)와 기존 눈썹 진하기는 고른 색 바로 아래에 붙인다.
+        // 2026-12-02 김유미 원장님: 진하기 → 두께 · 위치 → 모양 흐름. 진하기 셋은 기존 눈썹 진하기 바로 다음에 모은다.
         borrow(rowOf("rngOpacity"), null, qColorSlot);
         borrow(rowOf("rngNatBrow"), "🔅 기존 눈썹 진하기 ", qColorSlot);
+        borrow(rowOf("rngHead"), "🌱 앞머리 진하기 ", qColorSlot);
+        borrow(rowOf("rngDeep"), "🖌️ 산·꼬리 진하기 ", qColorSlot);
         // 🩹 잔흔 지우기 — 진하기를 낮춰도 남는 자국을 바로 문질러 지우게 (2026-10-29 원장님)
         if ($("btnHealMode")) {
             var qHeal = el("button", "mui-qsym btn-heal-mode", "🩹 기존 눈썹 잔흔 지우기");
@@ -1959,30 +1962,19 @@
         borrow(rowOf("rngSpacing"), "↔️ 눈썹 간격 ");
         borrow(rowOf("rngWidth"), "↔️ 길이 ");
         borrow(rowOf("rngHeight"), "↕️ 눈썹 두께 ");
-        borrow(rowOf("rngRot"), "↗️ 각도 ");
-        borrow(rowOf("rngTail"), "↘️ 꼬리 내리기 ");
-        borrow(rowOf("rngHead"), "🌱 앞머리 진하기 ");
-        borrow(rowOf("rngDeep"), "🖌️ 산~꼬리 진하기 ");
-        borrow(rowOf("rngVert"), "↕️ 위아래 ");
+        // 두께 · 위치 (2026-12-02): 눈썹 두께 다음에 위아래 위치 → 눈썹산 위치 → 눈썹산 두께 → 눈썹산 각진 정도.
+        // 산 두께 · 각진 정도는 예전엔 남성 디자인에서만 보였는데 이제 모든 디자인에서 보인다.
+        borrow(rowOf("rngVert"), "↕️ 위아래 위치 ");
         // 눈썹산 위치 — 골격에 따라 같은 디자인도 산이 달라 보인다. 눈동자 끝·눈꼬리 기준선을 보며 맞춘다.
         borrow(rowOf("rngPeak"), "⛰️ 눈썹산 위치 ");
-        // 남성 눈썹 — 산 두께 · 산 모양 (2026-11-25 김유미 원장님). 남성 디자인을 고르면 빠른 조절에 바로 보이고,
-        // 여성 디자인일 때는 메뉴얼 [형태] 탭에만 둔다 (여성은 가끔 쓴다).
-        var qMale = el("div", "mui-qmale");
-        qMale.appendChild(qhead("남성 눈썹산 · 두께 · 모양"));
-        var qMaleSlot = el("div", "mui-qslot");
-        qMale.appendChild(qMaleSlot);
-        quick.insertBefore(qMale, qSlot.nextSibling);
-        borrow(rowOf("rngArch"), null, qMaleSlot);
-        borrow(rowOf("rngArchShape"), null, qMaleSlot);
-        var syncMale = function () {
-            var key = (window.CFG && window.CFG.design_key) || "";
-            qMale.hidden = !/^male_/.test(String(key));
-        };
-        syncMale();
+        borrow(rowOf("rngArch"), "⛰️ 눈썹산 두께 ");
+        borrow(rowOf("rngArchShape"), "🔺 눈썹산 각진 정도 (둥글게 ~ 각지게) ");
+        borrow(rowOf("rngRot"), "↗️ 각도 ");
+        borrow(rowOf("rngTail"), "↘️ 꼬리 내리기 ");
+        // 고른 디자인 이름을 기억해 둔다 — 튜토리얼 · 저장 이름이 이것을 본다 (예전 남성 칸 코드에 같이 있던 것)
         window.addEventListener("message", function (ev) {
             var d = ev.data;
-            if (d && d.type === "mui:brow" && d.key) { window.CFG.design_key = d.key; syncMale(); }
+            if (d && d.type === "mui:brow" && d.key && window.CFG) window.CFG.design_key = d.key;
         });
     } else {
         fullnessRows().forEach(function (r) {
