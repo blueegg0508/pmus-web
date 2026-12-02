@@ -1488,3 +1488,13 @@ html.mui-on .mui-panes .history-card-actions .btn-card-action {
     width: 100%;
     white-space: nowrap;
 }
+
+/* 2026-12-02 눈썹산 각진 정도 — 폰에서는 이름이 세 줄로 꺾여 (둥글게 ~ 각지게) 를 감춘다. 바로 아래 ← 둥글게 · 각지게 → 가 같은 뜻 */
+.arch-hint { font-size: 0.85em; font-weight: 600; opacity: .8; }
+@media (max-width: 700px) { .arch-hint { display: none; } }
+/* 2026-12-02 태블릿은 화면이 넓어도 조절 칸이 좁다 — 퀵 · 메뉴얼 칸에서는 (둥글게 ~ 각지게) 를 늘 감춘다.
+   히스토리 머리줄은 제목만 줄바꿈하고 「n개 저장됨 · 전체 비우기」는 한 줄로 */
+html.mui-on .arch-hint { display: none; }
+html.mui-on .history-header { flex-wrap: wrap; gap: 8px; }
+html.mui-on .history-title { flex-wrap: wrap; gap: 6px; min-width: 0; }
+html.mui-on .history-badge, html.mui-on .btn-clear-history { white-space: nowrap; flex-shrink: 0; }

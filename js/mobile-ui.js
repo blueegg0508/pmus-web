@@ -1968,7 +1968,7 @@
         // 눈썹산 위치 — 골격에 따라 같은 디자인도 산이 달라 보인다. 눈동자 끝·눈꼬리 기준선을 보며 맞춘다.
         borrow(rowOf("rngPeak"), "⛰️ 눈썹산 위치 ");
         borrow(rowOf("rngArch"), "⛰️ 눈썹산 두께 ");
-        borrow(rowOf("rngArchShape"), "🔺 눈썹산 각진 정도 (둥글게 ~ 각지게) ");
+        borrow(rowOf("rngArchShape"), "🔺 눈썹산 각진 정도 ");
         borrow(rowOf("rngRot"), "↗️ 각도 ");
         borrow(rowOf("rngTail"), "↘️ 꼬리 내리기 ");
         // 고른 디자인 이름을 기억해 둔다 — 튜토리얼 · 저장 이름이 이것을 본다 (예전 남성 칸 코드에 같이 있던 것)
