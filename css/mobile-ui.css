@@ -1498,3 +1498,22 @@ html.mui-on .arch-hint { display: none; }
 html.mui-on .history-header { flex-wrap: wrap; gap: 8px; }
 html.mui-on .history-title { flex-wrap: wrap; gap: 6px; min-width: 0; }
 html.mui-on .history-badge, html.mui-on .btn-clear-history { white-space: nowrap; flex-shrink: 0; }
+
+/* 위치 잠금 (2026-12-04 원장님) — 사진 오른쪽 위. 기본 잠금, mobile-ui.js placeLock() 이 자리를 잡는다 */
+.mui-poslock {
+    position: absolute; z-index: 7; top: 8px; right: 8px;
+    align-items: center; gap: 5px;
+    min-height: 36px; padding: 6px 12px 6px 10px; border-radius: 999px;
+    border: 1px solid rgba(243, 215, 116, .45); background: rgba(20, 16, 26, .8); color: #F3D774;
+    font-family: inherit; font-size: 12.5px; font-weight: 800; line-height: 1.2; white-space: nowrap;
+    cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+}
+html.mui-on .mui-stage > .mui-poslock { display: inline-flex !important; }
+.mui-poslock-ico { display: inline-flex; }
+.mui-poslock svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.mui-poslock:not(.is-on) { background: var(--accent-2, #ebcba9); color: #1a1422; border-color: transparent; }
+.mui-poslock.is-nudge { animation: muiLockNudge .8s ease 1; }
+@keyframes muiLockNudge { 0%, 100% { transform: scale(1); } 20% { transform: scale(1.16); } 45% { transform: scale(.96); } 70% { transform: scale(1.07); } }
+@media (prefers-reduced-motion: reduce) { .mui-poslock.is-nudge { animation: none; outline: 2px solid #F3D774; outline-offset: 2px; } }
+html.mui-on.mui-land-phone .mui-poslock { min-height: 30px; padding: 4px 10px 4px 8px; font-size: 11.5px; }

@@ -749,6 +749,9 @@
         let showNeutral = false;
         // 안내판은 손가락으로 끌어 옮길 수 있다 — 가린 곳(입꼬리 쪽)을 보려고 (2026-11-30 원장님)
         let legendOff = { x: 0, y: 0 }, legendRect = null, legendDrag = null;
+        // 🔒 위치 잠금 (2026-12-04) — mobile-ui.js 의 사진 위 [위치 잠금] 이 window.__posLock 을 켠다 (기본 잠금).
+        //   잠겨 있으면 한 손가락(마우스 왼쪽)은 입술 대신 사진을 옮긴다. 비교 선 · 안내판 · 붓은 그대로.
+        let lockPan = null;
         const neutralCache = { key: '', layer: null, bx: 0, by: 0, info: null };
         const NEUTRAL_TYPES = {
             melanin: { name: '멜라닌 침착형', tone: '갈색 · 검은빛', fix: '레드 오렌지 · 웜 코랄', sw: ['#d9643a', '#e8806a'] },
@@ -2754,6 +2757,13 @@
             // 2. ✨ 화면에서 클릭한 입술 객체 감지
             let detected = getLipHitTarget(pos, closedUpperLoop, closedLowerLoop);
 
+            if (window.__posLock === true) {
+                isDraggingLip = false;
+                lockPan = { sx: clientX, sy: clientY, px: curImgPanX, py: curImgPanY };
+                if (detected && typeof window.__posLockNudge === 'function') { try { window.__posLockNudge(); } catch (err) { /* 없어도 된다 */ } }
+                return;
+            }
+
             if (detected) {
                 let target = detected;
                 if (moveTarget === 'upper') target = 'upper';
@@ -2792,6 +2802,17 @@
             const pos = getCanvasPos(clientX, clientY);
 
             if (isLipHealing) { lipHealAt(pos); return; }
+            if (lockPan) {
+                const rect = canvas.getBoundingClientRect();
+                const k = rect.width ? canvas.width / rect.width : 1;
+                const z = curImgZoom / 100;
+                const limX = Math.max(400, Math.round(canvas.width * (z - 1) / 2));
+                const limY = Math.max(400, Math.round(canvas.height * (z - 1) / 2));
+                curImgPanX = Math.min(limX, Math.max(-limX, Math.round(lockPan.px + (clientX - lockPan.sx) * k)));
+                curImgPanY = Math.min(limY, Math.max(-limY, Math.round(lockPan.py + (clientY - lockPan.sy) * k)));
+                requestRender();
+                return;
+            }
             if (legendDrag) {
                 legendOff = { x: legendDrag.ox + raw.x - legendDrag.sx, y: legendDrag.oy + raw.y - legendDrag.sy };
                 requestRender();
@@ -2853,6 +2874,7 @@
 
         function handleEnd() {
             legendDrag = null;
+            lockPan = null;
             if (isLipHealing) { isLipHealing = false; lipHealCursor = null; updateLipHealUi(); }
             if (isDraggingLip) {
                 pushUndo();
@@ -2988,6 +3010,7 @@
             } else if (e.touches.length === 2) {
                 isDraggingLip = false;
                 isDraggingSplit = false;
+                lockPan = null;
                 isPinching = true;
                 initialPinchDist = getTouchDist(e.touches[0], e.touches[1]);
                 initialPinchZoom = curImgZoom;
@@ -3016,7 +3039,7 @@
 
                     requestRender();
                 }
-            } else if ((isDraggingLip || isDraggingSplit || legendDrag) && e.touches.length === 1) {
+            } else if ((isDraggingLip || isDraggingSplit || legendDrag || lockPan) && e.touches.length === 1) {
                 handleMove(e.touches[0].clientX, e.touches[0].clientY);
                 e.preventDefault();
             }

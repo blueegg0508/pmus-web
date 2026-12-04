@@ -3382,6 +3382,17 @@
                     brushAt(pos.x, pos.y);
                     return;
                 }
+                // 🔒 잠겨 있으면 왼쪽 끌기도 사진 이동
+                if (posLocked()) {
+                    isPanningPhoto = true;
+                    startPanMouseX = e.clientX;
+                    startPanMouseY = e.clientY;
+                    startPanX = curImgPanX;
+                    startPanY = curImgPanY;
+                    canvas.style.cursor = 'grab';
+                    nudgeIfOnBrow(e.clientX, e.clientY);
+                    return;
+                }
                 // 🖱️ 좌클릭: 눈썹 위치 이동
                 activeBrowDrag = determineActiveBrowDrag(pos);
                 isDragging = true;
@@ -3606,6 +3617,45 @@
         }
         const wrap180 = (a) => { while (a > 180) a -= 360; while (a < -180) a += 360; return a; };
 
+        // 🔒 위치 잠금 (2026-12-04 원장님: 사진을 키우다 손가락이 눈썹에 닿아 자리가 틀어진다)
+        //   mobile-ui.js 의 사진 위 [위치 잠금] 단추가 window.__posLock 을 켜고 끈다 (기본 잠금).
+        //   잠겨 있으면 한 손가락은 사진 이동, 두 손가락은 확대만(비틀기 회전 없음). 눈썹 자리는 조절바로만 바뀐다.
+        //   지우개 · 결 메우기 붓과 안내선 끌기는 잠금과 상관없이 그대로 쓴다.
+        function posLocked() { return window.__posLock === true; }
+        let lockPan = null;
+        function setPhotoPan(x, y) {
+            const z = curImgZoom / 100;
+            const limX = Math.max(400, Math.round(canvas.width * (z - 1) / 2));
+            const limY = Math.max(400, Math.round(canvas.height * (z - 1) / 2));
+            curImgPanX = Math.min(limX, Math.max(-limX, Math.round(x)));
+            curImgPanY = Math.min(limY, Math.max(-limY, Math.round(y)));
+            const rngPanX = document.getElementById('rngImgPanX');
+            const rngPanY = document.getElementById('rngImgPanY');
+            const valPanX = document.getElementById('valImgPanX');
+            const valPanY = document.getElementById('valImgPanY');
+            if (rngPanX) rngPanX.value = curImgPanX;
+            if (rngPanY) rngPanY.value = curImgPanY;
+            if (valPanX) valPanX.innerText = curImgPanX + 'px';
+            if (valPanY) valPanY.innerText = curImgPanY + 'px';
+            requestDraw();
+        }
+        function startLockPan(cx, cy) { lockPan = { sx: cx, sy: cy, px: curImgPanX, py: curImgPanY }; }
+        function moveLockPan(cx, cy) {
+            if (!lockPan) return;
+            // 손가락이 움직인 만큼 사진도 같이 움직이게 화면 픽셀 → 캔버스 픽셀
+            const rect = canvas.getBoundingClientRect();
+            const k = rect.width ? canvas.width / rect.width : 1;
+            setPhotoPan(lockPan.px + (cx - lockPan.sx) * k, lockPan.py + (cy - lockPan.sy) * k);
+        }
+        /** 잠긴 채 눈썹을 짚으면 잠금 단추를 살짝 흔들어 알려 준다 */
+        function nudgeIfOnBrow(cx, cy) {
+            if (typeof window.__posLockNudge !== 'function') return;
+            const q = toImgPt({ clientX: cx, clientY: cy });
+            const lx = browGeom('left').x, rx = browGeom('right').x;
+            const d = Math.min(Math.hypot(q.x - lx, q.y - leftPos.y), Math.hypot(q.x - rx, q.y - rightPos.y));
+            if (d < canvas.width * 0.14) { try { window.__posLockNudge(); } catch (err) { /* 없어도 된다 */ } }
+        }
+
         function getTouchDist(t1, t2) {
             const dx = t1.clientX - t2.clientX;
             const dy = t1.clientY - t2.clientY;
@@ -3629,6 +3679,12 @@
                 const q = toImgPt(e.touches[0]);
                 brushAt(q.x, q.y);
                 if (e.cancelable) e.preventDefault();
+            } else if (e.touches.length === 1 && posLocked()) {
+                isPinching = false;
+                isDragging = false;
+                startLockPan(e.touches[0].clientX, e.touches[0].clientY);
+                nudgeIfOnBrow(e.touches[0].clientX, e.touches[0].clientY);
+                if (e.cancelable) e.preventDefault();
             } else if (e.touches.length === 1) {
                 isPinching = false;
                 const touch = e.touches[0];
@@ -3645,7 +3701,8 @@
                 isDragging = false;
                 if (isErasing) { isErasing = false; eraseCursor = null; }
                 isPinching = true;
-                pinchMode = null;
+                lockPan = null;
+                pinchMode = posLocked() ? 'zoom' : null;   // 잠겨 있으면 비틀기 회전 없이 확대만
                 initialPinchAngle = getTouchAngle(e.touches[0], e.touches[1]);
                 {
                     const a = toImgPt(e.touches[0]), b = toImgPt(e.touches[1]);
@@ -3665,6 +3722,11 @@
         }, { passive: false });
 
         canvas.addEventListener('touchmove', function(e) {
+            if (lockPan && e.touches.length === 1) {
+                if (e.cancelable) e.preventDefault();
+                moveLockPan(e.touches[0].clientX, e.touches[0].clientY);
+                return;
+            }
             if (isErasing && e.touches.length === 1) {
                 if (e.cancelable) e.preventDefault();
                 const q = toImgPt(e.touches[0]);
@@ -3767,11 +3829,14 @@
                 isDragging = false;
                 isPinching = false;
                 pinchMode = null;
+                lockPan = null;
                 requestDraw();
             } else if (e.touches.length === 1) {
                 isPinching = false;
                 pinchMode = null;
                 if (eraseMode || healMode) return;   // 지우개 중엔 남은 한 손가락으로 눈썹을 옮기지 않는다
+                // 확대하다 한 손가락을 먼저 떼면 남은 손가락이 눈썹을 끌고 가던 것 — 잠겨 있으면 사진 이동으로
+                if (posLocked()) { isDragging = false; startLockPan(e.touches[0].clientX, e.touches[0].clientY); return; }
                 const touch = e.touches[0];
                 const rect = canvas.getBoundingClientRect();
                 const rawX = (touch.clientX - rect.left) * (canvas.width / rect.width);

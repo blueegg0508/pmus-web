@@ -10,14 +10,14 @@
  * =========================================================================
  */
 
-import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, detectLipByColor, detectBrowByColor, flipSingleBrow, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=223";
-import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=223";
-import * as License from "./license.js?v=223";
-import * as Custom from "./custom-designs.js?v=223";
-import * as Update from "./update.js?v=223";
-import * as Crm from "./crm-ui.js?v=223";
+import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, detectLipByColor, detectBrowByColor, flipSingleBrow, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=224";
+import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=224";
+import * as License from "./license.js?v=224";
+import * as Custom from "./custom-designs.js?v=224";
+import * as Update from "./update.js?v=224";
+import * as Crm from "./crm-ui.js?v=224";
 
-const BUILD = "223";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
+const BUILD = "224";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
 /**
  * 작업용 사진의 최대 변 길이.
  *

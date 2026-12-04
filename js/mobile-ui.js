@@ -620,6 +620,77 @@
     window.addEventListener("resize", updateTags);
     setInterval(function () { if (viewNow === "compare" || viewNow === "ab") updateTags(); }, 700);
 
+    // ── 2-2. 위치 잠금 (2026-12-04 원장님) ───────────────────────────────
+    // 사진을 키우거나 옮기다 손가락이 눈썹 · 입술에 닿아 자리가 틀어지는 일이 잦았다.
+    // 사진 오른쪽 위 [위치 잠금] — 기본은 잠금. 잠겨 있으면 한 손가락은 사진 이동, 두 손가락은 확대만.
+    // 캔버스(brow-canvas.js · lip-canvas.js)는 window.__posLock 을 본다. 조절바로 옮기는 것은 언제나 된다.
+    var LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+    var OPEN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
+    var lockBtn = el("button", "mui-poslock");
+    lockBtn.type = "button";
+    var lockIco = document.createElement("span"); lockIco.className = "mui-poslock-ico";
+    var lockTxt = document.createElement("span");
+    lockBtn.appendChild(lockIco); lockBtn.appendChild(lockTxt);
+    stage.appendChild(lockBtn);
+    var HINT_LOCK = isBrow ? "위치 잠금 중 · 한 손가락: 사진 이동 · 두 손가락: 확대" : "위치 잠금 중 · 한 손가락: 사진 이동 · 두 손가락: 확대";
+    var HINT_MOVE = isBrow ? "한 손가락: 눈썹 이동 · 두 손가락: 사진 이동/확대" : "한 손가락: 입술 이동 · 두 손가락: 사진 이동/확대";
+    function applyLock(on) {
+        window.__posLock = on;
+        lockBtn.classList.toggle("is-on", on);
+        lockBtn.setAttribute("aria-pressed", on ? "true" : "false");
+        lockIco.innerHTML = on ? LOCK_SVG : OPEN_SVG;
+        lockTxt.textContent = on ? "위치 잠금" : "잠금 해제";
+        var txt = on ? HINT_LOCK : HINT_MOVE;
+        if (isBrow) hintDefault = txt; else lipHintDefault = txt;
+        if (viewNow !== "compare" && viewNow !== "ab" && !hint.classList.contains("is-flash")) hint.textContent = txt;
+    }
+    lockBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        applyLock(!window.__posLock);
+        flashHint(window.__posLock
+            ? "위치를 잠갔어요. 사진을 키우거나 옮겨도 자리가 그대로예요"
+            : (isBrow ? "잠금을 풀었어요. 한 손가락으로 눈썹을 옮길 수 있어요" : "잠금을 풀었어요. 한 손가락으로 입술을 옮길 수 있어요"));
+    });
+    var flashT = 0;
+    function flashHint(msg) {
+        clearTimeout(flashT);
+        hint.textContent = msg;
+        hint.classList.add("is-flash");
+        flashT = setTimeout(function () {
+            hint.classList.remove("is-flash");
+            if (viewNow === "compare") hint.textContent = "가운데 선을 좌우로 끌어 비교하세요";
+            else if (viewNow === "ab") showAbHint();
+            else hint.textContent = window.__posLock ? HINT_LOCK : HINT_MOVE;
+        }, 2600);
+    }
+    // 잠긴 채 눈썹 · 입술을 짚으면 단추를 흔들어 알려 준다 (2.5초에 한 번)
+    var nudgeAt = 0;
+    window.__posLockNudge = function () {
+        var now = Date.now();
+        if (now - nudgeAt < 2500) return;
+        nudgeAt = now;
+        lockBtn.classList.remove("is-nudge"); void lockBtn.offsetWidth; lockBtn.classList.add("is-nudge");
+        flashHint(isBrow ? "위치가 잠겨 있어요 · 오른쪽 위 [위치 잠금]을 눌러 풀면 눈썹을 옮길 수 있어요"
+                         : "위치가 잠겨 있어요 · 오른쪽 위 [위치 잠금]을 눌러 풀면 입술을 옮길 수 있어요");
+    };
+    /** 사진 오른쪽 위에 붙인다 (비교 화면이면 이름표 아래로) */
+    function placeLock() {
+        var top = 8, right = 8;
+        var cr = canvas ? canvas.getBoundingClientRect() : null, sr = stage.getBoundingClientRect();
+        if (cr && cr.width && sr.width) {
+            top = Math.max(cr.top, sr.top) - sr.top + 8;
+            right = sr.right - Math.min(cr.right, sr.right) + 8;
+        }
+        if (tagR.classList.contains("is-on")) top += (tagR.offsetHeight || 28) + 6;
+        lockBtn.style.top = Math.round(top) + "px";
+        lockBtn.style.right = Math.round(right) + "px";
+    }
+    applyLock(true);
+    placeLock();
+    window.addEventListener("resize", placeLock);
+    if (typeof ResizeObserver === "function") new ResizeObserver(function () { requestAnimationFrame(placeLock); }).observe(stage);
+    setInterval(placeLock, 700);
+
     /** A · B 를 나란히 한 장으로 저장 (위 이름표 · 사진 속 상호 · 아래 안내문) */
     function saveAB() {
         if (!abA) { alert("먼저 [A↔B] 를 눌러 지금 디자인을 A 로 고정한 뒤, 디자인을 바꿔 B 를 만들어 주세요."); return; }
