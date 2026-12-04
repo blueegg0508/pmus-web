@@ -10,14 +10,14 @@
  * =========================================================================
  */
 
-import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, detectLipByColor, detectBrowByColor, flipSingleBrow, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=221";
-import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=221";
-import * as License from "./license.js?v=221";
-import * as Custom from "./custom-designs.js?v=221";
-import * as Update from "./update.js?v=221";
-import * as Crm from "./crm-ui.js?v=221";
+import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, detectLipByColor, detectBrowByColor, flipSingleBrow, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=222";
+import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=222";
+import * as License from "./license.js?v=222";
+import * as Custom from "./custom-designs.js?v=222";
+import * as Update from "./update.js?v=222";
+import * as Crm from "./crm-ui.js?v=222";
 
-const BUILD = "221";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
+const BUILD = "222";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
 /**
  * 작업용 사진의 최대 변 길이.
  *
@@ -43,6 +43,7 @@ const DESIGN_TABS = [
     { id: "natural",   label: "자연결" },
     { id: "gradation", label: "그라데이션" },
     { id: "combo",     label: "콤보" },
+    { id: "stroke",    label: "헤어스트록" },   // 2026-12-04 원장님 그림 3장 (종이 사진 2장은 배경을 지워 결만) · 남성 앞
     { id: "male",      label: "남성" },
     { id: "mine",      label: "내 디자인" },
 ];
@@ -56,6 +57,9 @@ const EYEBROW_DESIGNS = [
     { file: "female_straight_combo.png",     label: "콤보 · 일자",         tab: "combo",     short: "일자" },
     { file: "female_semiarch_combo.png",     label: "콤보 · 세미아치",     tab: "combo",     short: "세미아치" },
     { file: "female_arch_combo.png",         label: "콤보 · 아치",         tab: "combo",     short: "아치" },
+    { file: "hairstroke_1.png",              label: "헤어스트록1",         tab: "stroke",    short: "헤어스트록1" },
+    { file: "hairstroke_2.png",              label: "헤어스트록2",         tab: "stroke",    short: "헤어스트록2" },
+    { file: "hairstroke_3.png",              label: "헤어스트록3",         tab: "stroke",    short: "헤어스트록3" },
     { file: "male_straight_natural.png",     label: "남성 · 자연결",       tab: "male",      short: "자연결" },
     { file: "male_straight_gradation.png",   label: "남성 · 그라데이션",   tab: "male",      short: "그라데이션" },
     { file: "male_straight_combo.png",       label: "남성 · 콤보",         tab: "male",      short: "콤보" },
@@ -159,6 +163,12 @@ const LD_TIPS = [
     "밝고 정면을 본 사진일수록 빨리 끝나요.",
     "처음 한 번은 인식 엔진을 준비하느라 조금 더 걸려요.",
 ];
+// 사진 가져오는 단계(1)의 안내 — 아이클라우드 · 구글 포토 사진은 폰이 받아 오는 데 몇 초 걸린다 (2026-12-04 원장님)
+const LD_TIPS_PICK = [
+    "앱이 멈춘 게 아니에요. 사진을 가져오고 있어요.",
+    "아이클라우드 · 구글 포토에 있는 사진은 받아 오느라 조금 더 걸려요.",
+    "큰 사진은 작업용 크기로 줄이고 있어요. 잠시만 기다려 주세요.",
+];
 function loadingStepOf(text) {
     const t = String(text || "");
     if (/엔진|얼굴/.test(t)) return 2;
@@ -175,17 +185,26 @@ function drawLoading() {
         li.classList.toggle("is-done", s < LD.step);
         li.classList.toggle("is-on", s === LD.step);
     });
-    const tip = all < 3 ? 0 : 1 + Math.floor((all - 3) / 4) % (LD_TIPS.length - 1);
+    const tips = LD.step <= 1 ? LD_TIPS_PICK : LD_TIPS;
+    const tip = all < 3 ? 0 : 1 + Math.floor((all - 3) / 4) % (tips.length - 1);
     const note = $("ld-note");
-    if (note && tip !== LD.tip) { LD.tip = tip; note.textContent = LD_TIPS[tip]; }
+    const key = (LD.step <= 1 ? "p" : "f") + tip;
+    if (note && key !== LD.tip) { LD.tip = key; note.textContent = tips[tip]; }
 }
-function showLoading(text) {
+function showLoading(text, now) {
     $("loading-text").textContent = text;
     const el = $("canvas-loading");
     const step = loadingStepOf(text);
     if (!LD.on) { LD.on = true; LD.start = Date.now(); LD.step = 0; LD.tip = -1; }
     if (step !== LD.step) { LD.step = step; LD.since = Date.now(); }
     if (!el.hidden) { drawLoading(); return; }
+    if (now) {                       // 사진 고르기처럼 사람이 기다리는 걸 아는 때는 바로 띄운다
+        if (LD.wait) { clearTimeout(LD.wait); LD.wait = 0; }
+        el.hidden = false;
+        drawLoading();
+        if (!LD.timer) LD.timer = setInterval(drawLoading, 250);
+        return;
+    }
     if (LD.wait) return;
     LD.wait = setTimeout(() => {
         LD.wait = 0;
@@ -276,6 +295,16 @@ async function fetchText(url) {
  * 하단 시트가 시스템 바에 가려진다. iframe 안에서는 env(safe-area-inset-*) 가
  * 0 으로 나오기 때문에 바깥(앱 셸)에서 재서 넘겨준다.
  */
+/**
+ * 아이폰 · 아이패드 상태표시줄 아래 흐림 띠 (2026-12-04 원장님 — iOS 업데이트 뒤 일부 아이폰에서
+ * 맨 위 [사진 · 디자인 변경] 줄이 흐림에 덮여 눌리지 않음). 상태표시줄이 화면에 겹칠 때(홈 화면 웹앱)만
+ * 그 아래로 이만큼 더 비운다. 아이패드 넓은 화면은 mobile-ui.js layoutWide 가 따로 24px 내린다.
+ */
+function iosTopBand(top) {
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    return ios && top > 0 ? 22 : 0;
+}
+
 function safeAreaInsets() {
     const probe = document.createElement("div");
     probe.style.cssText =
@@ -391,7 +420,7 @@ async function mountSimulator(kind, cfg) {
     let doc = `<!DOCTYPE html>
 <html lang="ko" translate="no" class="notranslate" data-skin="${shopSet.theme ? "midnight" : currentSkin()}"><head><meta charset="utf-8"><meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<style>:root{--sa-top:${sa.top}px;--sa-bottom:${sa.bottom}px;--sa-left:${sa.left}px;--sa-right:${sa.right}px}</style>${i18nHead}
+<style>:root{--sa-top:${sa.top}px;--sa-band:${iosTopBand(sa.top)}px;--sa-bottom:${sa.bottom}px;--sa-left:${sa.left}px;--sa-right:${sa.right}px}</style>${i18nHead}
 <script>(function(){
 function s(k,m){try{window.parent.postMessage({type:"mui:err",kind:k,msg:String(m).slice(0,240)},"*")}catch(e){}}
 window.addEventListener("error",function(e){var t=e.target;
@@ -2046,9 +2075,42 @@ async function rerender() {
 
 // ── 사진 처리 ───────────────────────────────────────────────────────────
 
+/**
+ * 앨범 · 카메라 창이 닫힌 뒤 change 가 오기까지 (2026-12-04 원장님: "사진 불러오기가 한번에 빠르게 안 될 때가 있어")
+ * ─ 아이폰은 아이클라우드, 안드로이드는 구글 포토에 있는 사진을 폰이 먼저 받아 와야 change 가 온다.
+ *   그동안 화면에 아무것도 없어 멈춘 것처럼 보였다. 고르는 창에서 돌아오는 순간 로딩 화면을 바로 띄운다.
+ * ─ 고르지 않고 닫으면 cancel 이 온다(크롬 113 · 사파리 16.4~). cancel 을 모르는 옛 브라우저는 12초 뒤 내린다.
+ */
+const PICK = { armed: 0, guard: 0 };
+function armPhotoPick() { PICK.armed = Date.now(); }
+function pickReturned() {
+    if (!PICK.armed || Date.now() - PICK.armed > 10 * 60 * 1000) return;
+    if (document.visibilityState === "hidden") return;
+    PICK.armed = 0;
+    showLoading("사진을 가져오는 중...", true);
+    clearTimeout(PICK.guard);
+    const hasCancel = "oncancel" in HTMLInputElement.prototype;
+    PICK.guard = setTimeout(() => { if (!PICK.busy) hideLoading(); }, hasCancel ? 60000 : 12000);
+}
+function pickCancelled() {
+    PICK.armed = 0;
+    clearTimeout(PICK.guard);
+    if (!PICK.busy) hideLoading();
+}
+/** 로딩 화면이 실제로 그려진 뒤에 무거운 일을 시작한다 (큰 사진을 푸는 동안 화면이 굳으면 로딩도 안 보인다) */
+function nextPaint() {
+    // 화면이 가려져 있으면 requestAnimationFrame 이 오지 않는다 — 늦어도 0.15초 뒤에는 넘어간다
+    return new Promise((r) => { let done = false; const go = () => { if (!done) { done = true; r(); } };
+        requestAnimationFrame(() => setTimeout(go, 30)); setTimeout(go, 150); });
+}
+
 async function handlePhoto(file) {
-    if (!file) return;
-    showLoading("사진을 불러오는 중...");
+    PICK.armed = 0;
+    clearTimeout(PICK.guard);
+    if (!file) { if (!PICK.busy) hideLoading(); return; }
+    PICK.busy = true;
+    showLoading("사진을 불러오는 중...", true);
+    await nextPaint();
     try {
         const { img, dataUrl } = await loadCustomerImage(file);
         await usePhoto(img, dataUrl);
@@ -2056,6 +2118,7 @@ async function handlePhoto(file) {
         toast(err.message);
         console.error(err);
     } finally {
+        PICK.busy = false;
         hideLoading();
     }
 }
@@ -2827,6 +2890,13 @@ function bindEvents() {
     $("btn-gallery").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file-gallery").click(); } });
     $("file-camera").addEventListener("change", (e) => handlePhoto(e.target.files[0]));
     $("file-gallery").addEventListener("change", (e) => handlePhoto(e.target.files[0]));
+    // 고르는 창이 열렸다 닫히는 것을 따라가 그사이 로딩 화면을 띄운다 (pickReturned 참고)
+    ["file-camera", "file-gallery"].forEach((id) => {
+        $(id).addEventListener("click", armPhotoPick);
+        $(id).addEventListener("cancel", pickCancelled);
+    });
+    window.addEventListener("focus", () => setTimeout(pickReturned, 60));
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(pickReturned, 60); });
 
     $("btn-rephoto").addEventListener("click", () => {
         // 사진이 바뀌면 지금 띄워 둔 편집 화면은 남의 사진이다. 같이 내린다.
@@ -3021,13 +3091,14 @@ async function runSelfTest() {
                 state.eyes,
                 { color_hex: DEFAULT_BROW_COLOR, brows: state.brows });
             const pt = (p) => (p ? Math.round(p.x) + "," + Math.round(p.y) : "없음");
+            const bpt = (p) => (p ? Math.round(p.cx) + "," + Math.round(p.cy) : "없음");   // 잰 눈썹은 cx · cy (예전엔 x · y 로 읽어 NaN)
             L.push("잰 눈 자리  : 왼 " + pt(state.eyes && state.eyes.left)
                    + " / 오 " + pt(state.eyes && state.eyes.right));
             L.push("잰 눈썹     : " + (state.brows && state.brows.single
                    ? "한쪽(" + state.brows.single + ") 폭 " + Math.round(state.brows[state.brows.single].width)
                    : state.brows
-                   ? "왼 " + pt(state.brows.left) + "(폭 " + Math.round(state.brows.left.width) + ")"
-                     + " / 오 " + pt(state.brows.right) + "(폭 " + Math.round(state.brows.right.width) + ")"
+                   ? "왼 " + bpt(state.brows.left) + "(폭 " + Math.round(state.brows.left.width) + ")"
+                     + " / 오 " + bpt(state.brows.right) + "(폭 " + Math.round(state.brows.right.width) + ")"
                    : "없음"));
             L.push("마지막 캔버스 : " + lastCanvasRequest.w + "×" + lastCanvasRequest.h);
             L.push("왼쪽 눈썹  : " + (await diagCountPixels(cfg.l_b64)));

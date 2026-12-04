@@ -57,7 +57,7 @@ html.mui-on .mui-shell {
     font-family: inherit;
     font-size: 13.5px;
     font-weight: 800;
-    padding: calc(11px + var(--sa-top)) 12px 11px;
+    padding: calc(11px + var(--sa-top) + var(--sa-band, 0px)) 12px 11px;
     cursor: pointer;
 }
 .mui-settings:active { background: var(--surface-3); }
@@ -551,7 +551,7 @@ html.mui-on .mui-panes .mui-histtools .mui-histbtn:active { background: var(--su
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: calc(10px + var(--sa-top)) calc(12px + var(--sa-right)) 10px calc(12px + var(--sa-left));
+    padding: calc(10px + var(--sa-top) + var(--sa-band, 0px)) calc(12px + var(--sa-right)) 10px calc(12px + var(--sa-left));
     background: var(--surface);
     border-bottom: 1px solid var(--line);
 }
@@ -1057,7 +1057,7 @@ html.mui-on .mui-compare-cell img {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: calc(10px + var(--sa-top)) calc(12px + var(--sa-right)) 10px calc(12px + var(--sa-left));
+    padding: calc(10px + var(--sa-top) + var(--sa-band, 0px)) calc(12px + var(--sa-right)) 10px calc(12px + var(--sa-left));
     background: var(--surface);
     border-bottom: 1px solid var(--line);
 }

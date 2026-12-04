@@ -2045,3 +2045,9 @@ label.design-card { cursor: pointer; }
 .tut-yay.is-clap b { font-size: 24px; animation: tut-clap .5s ease-out 0s 3 alternate; display: inline-block; }
 @keyframes tut-clap { from { transform: scale(1); } to { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .tut-yay.is-clap b { animation: none; } }
+
+/* 2026-12-04 iOS 상태표시줄 아래 흐림 띠 — 홈 화면 웹앱(상태표시줄이 겹칠 때)만 맨 위 줄을 더 내린다.
+   min(22px, env()) 는 상태표시줄이 겹치지 않으면 0 이라 사파리 탭 · 안드로이드는 그대로 */
+@supports (-webkit-touch-callout: none) {
+    .app-bar { padding-top: calc(10px + env(safe-area-inset-top) + min(22px, env(safe-area-inset-top))); }
+}
