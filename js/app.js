@@ -10,14 +10,14 @@
  * =========================================================================
  */
 
-import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, detectLipByColor, detectBrowByColor, flipSingleBrow, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=222";
-import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=222";
-import * as License from "./license.js?v=222";
-import * as Custom from "./custom-designs.js?v=222";
-import * as Update from "./update.js?v=222";
-import * as Crm from "./crm-ui.js?v=222";
+import { initFaceLandmarker, detectFaceGeometry, detectLipLandmarks, detectLipByColor, detectBrowByColor, flipSingleBrow, standardLipLandmarks, detectEyeLandmarks, detectHairline, detectPose, engineStatus } from "./face-detect.js?v=223";
+import { buildEyebrowConfig, lastCanvasRequest } from "./prepare-eyebrow.js?v=223";
+import * as License from "./license.js?v=223";
+import * as Custom from "./custom-designs.js?v=223";
+import * as Update from "./update.js?v=223";
+import * as Crm from "./crm-ui.js?v=223";
 
-const BUILD = "222";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
+const BUILD = "223";                   // 에셋 캐시 무효화용 (수정 시 올릴 것)
 /**
  * 작업용 사진의 최대 변 길이.
  *
@@ -1258,6 +1258,26 @@ function bindLicenseUI() {
         } catch {
             toast("복사에 실패했습니다. 화면의 코드를 직접 적어 보내주세요.");
         }
+    });
+
+    // 입금 계좌 복사 (2026-12-04) — 은행 이름째 "농협 302-…" 로. 클립보드가 막힌 곳(오래된 웹뷰 등)은 옛 방식으로 한 번 더
+    $("lic-copy-bank").addEventListener("click", async (e) => {
+        const text = e.currentTarget.dataset.copy;
+        let ok = false;
+        try {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+        } catch {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "");
+            ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;";
+            document.body.appendChild(ta);
+            ta.select();
+            try { ok = document.execCommand("copy"); } catch { ok = false; }
+            ta.remove();
+        }
+        toast(ok ? "계좌번호를 복사했습니다" : "복사에 실패했습니다. 화면의 계좌번호를 직접 적어 주세요.");
     });
 
     $("lic-restore-prev").addEventListener("click", async () => {
