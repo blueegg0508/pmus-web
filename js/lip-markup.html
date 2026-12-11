@@ -1,0 +1,535 @@
+<div class="after-layout-wrapper">
+        <div class="after-flex-container">
+            
+            <div class="col-item col-after">
+                <div class="column-title">1. After 실시간 시뮬레이션 & 시술 디자인</div>
+
+                
+                <button type="button" class="btn-extract-main extracted" id="btnExtractLips">
+                    <span>🔄 입술 가이드 재추출 / 원위치</span>
+                </button>
+
+                
+                <div class="detection-status-badge" id="detectionBadge" style="display: flex;">
+                    <div style="display: flex; align-items: center; gap: 5px;">
+                        <span class="badge-dot"></span>
+                        <span id="badgeText">✨ 입술 가이드 추출 완료</span>
+                    </div>
+                    <span style="color:#A89B8C; font-size:0.72rem;">자연스러운 매끄러운 곡선 활성</span>
+                </div>
+
+                
+                <div class="view-mode-bar" id="viewModeBar">
+                    <button type="button" class="view-btn" id="btnViewBefore">👀 Before (원본)</button>
+                    <button type="button" class="view-btn active" id="btnViewAfter">💋 After (시뮬레이션)</button>
+                    <button type="button" class="view-btn" id="btnViewSplit">↔️ Before/After 분할</button>
+                </div>
+
+                
+                <div class="contour-toolbar" id="contourToolbar" style="display: flex;">
+                    <button type="button" class="contour-btn active" id="btnToggleDesignLine">🟡 시술선 (ON)</button>
+                    <button type="button" class="contour-btn" id="btnToggleFillTint">💄 틴트 채움</button>
+                    <button type="button" class="contour-btn" id="btnNeutralMap" title="입술에서 중화가 필요한 부위를 형광으로 보여 줍니다">🔆 중화 부위</button>
+                    <button type="button" class="contour-btn" id="btnCycleLineWidth">📏 선 굵기: 2px</button>
+                </div>
+
+                
+                <div class="contour-actions-bar" id="contourActionsBar" style="display: flex;">
+                    <button type="button" class="btn-contour-action" id="btnUndoContour">↩️ 실행취소</button>
+                    <button type="button" class="btn-contour-action" id="btnResetContour">🔄 AI 원본복원</button>
+                </div>
+
+                <div style="text-align:center; font-size:0.75rem; color:#A89B8C; margin: 4px 0 6px 0;">🖱️ 좌클릭: 입술 이동 | 우클릭 드래그: 사진 이동 | 휠/핀치: 줌 | 더블클릭: 원본 크기 복원</div>
+                <div class="canvas-container">
+                    <canvas id="lipCanvas"></canvas>
+                </div>
+                <div class="action-buttons-wrap">
+                    <button type="button" class="btn-action-primary" id="btnDownloadAfter" style="width: 100%;">💾 립 결과 다운로드 (PNG)</button>
+                </div>
+            </div>
+
+            
+            <div class="col-item col-control">
+                <div class="column-title">2. 토글 맞춤 조절 메뉴</div>
+                <div class="control-panel">
+                    
+                    <div style="background:#1E1A17; padding:7px 9px; border-radius:8px; margin-bottom:8px; border:1px solid #3A3026;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            <span style="font-size:0.80rem; font-weight:800; color:var(--accent-2);">✥ 위치 & 전체 길이감</span>
+                            <span style="font-size:0.70rem; color:#4ADE80; font-weight:700;">✨ 화면에서 바로 드래그 가능</span>
+                        </div>
+                        <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; margin-bottom:6px;">
+                            <button type="button" class="preset-chip active move-target-btn" data-target="auto" id="btnMoveAuto">✨ 부위별 자동 감지</button>
+                            <button type="button" class="preset-chip move-target-btn" data-target="both" id="btnMoveBoth">🔗 전체 함께 이동</button>
+                        </div>
+                        <div class="ctrl-grid-2" style="margin-bottom:6px;">
+                            <div class="ctrl-row" style="margin-bottom:0;">
+                                <label id="lblMoveY">📍 전체 상하 (Y) <span id="valMoveY">0px</span></label>
+                                <input type="range" id="rngMoveY" min="-600" max="600" value="0">
+                            </div>
+                            <div class="ctrl-row" style="margin-bottom:0;">
+                                <label id="lblMoveX">📍 전체 좌우 (X) <span id="valMoveX">0px</span></label>
+                                <input type="range" id="rngMoveX" min="-600" max="600" value="0">
+                            </div>
+                        </div>
+                        <div class="ctrl-row" style="margin-bottom:0;">
+                            <label>↔️ 입술 전체 가로 길이감 <span id="valGlobalWidth">100%</span></label>
+                            <input type="range" id="rngGlobalWidth" min="40" max="200" value="100">
+                        </div>
+                    </div>
+
+                    
+                    <div class="acc-card open" id="cardUpper">
+                        <div class="acc-header" onclick="toggleAcc('cardUpper')">
+                            <div class="acc-title">
+                                <span class="acc-arrow">▶</span>
+                                <span>💖 윗입술 정밀 디자인 (상부/하부/입꼬리)</span>
+                            </div>
+                            <span class="acc-badge">입꼬리·인중·좌우 밸런스</span>
+                        </div>
+                        <div class="acc-body">
+                            
+                            <div class="ctrl-grid-2" style="background:#1E1A17; padding:4px 6px; border-radius:6px; margin-bottom:6px;">
+                                <div class="ctrl-row" style="margin-bottom:0;">
+                                    <label>📍 윗입술 위치 (Y) <span id="valUpperY">0px</span></label>
+                                    <input type="range" id="rngUpperY" min="-600" max="600" value="0">
+                                </div>
+                                <div class="ctrl-row" style="margin-bottom:0;">
+                                    <label>📍 윗입술 위치 (X) <span id="valUpperX">0px</span></label>
+                                    <input type="range" id="rngUpperX" min="-600" max="600" value="0">
+                                </div>
+                            </div>
+                            <div class="ctrl-grid-2" style="background:#1E1A17; padding:4px 6px; border-radius:6px; margin-bottom:8px;">
+                                <div class="ctrl-row" style="margin-bottom:0;">
+                                    <label>↔️ 윗입술 가로 길이감 <span id="valUpperWidth">100%</span></label>
+                                    <input type="range" id="rngUpperWidth" min="40" max="200" value="100">
+                                </div>
+                                <div class="ctrl-row" style="margin-bottom:0;">
+                                    <label>↕️ 윗입술 전체 두께 <span id="valUpperHeight">100%</span></label>
+                                    <input type="range" id="rngUpperHeight" min="60" max="160" value="100">
+                                </div>
+                            </div>
+
+                            
+                            <div style="background:#241E19; border:1px solid #483A2C; border-radius:7px; padding:7px 8px; margin-bottom:8px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                    <span style="font-size:0.80rem; font-weight:800; color:var(--accent-2);">🔺 윗입술 상부 경계 & 볼륨</span>
+                                    <span style="font-size:0.70rem; color:#DDD; background:#362B20; padding:1px 6px; border-radius:4px;">입꼬리·인중</span>
+                                </div>
+                                <div class="ctrl-grid-2">
+                                    <div class="ctrl-row lip-shelved">
+                                        <label>🔺 상부 외곽 오버립 <span id="valUpperTopOver">0px</span></label>
+                                        <input type="range" id="rngUpperTopOver" min="0" max="5" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row">
+                                        <label>윗입술 입꼬리 오버립 <span id="valCornerOverU">0px</span></label>
+                                        <input type="range" id="rngCornerOverU" min="0" max="20" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row lip-shelved">
+                                        <label>⛰️ 상부 입술산 볼륨 <span id="valUpperTopPeakVol">0px</span></label>
+                                        <input type="range" id="rngUpperTopPeakVol" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                </div>
+                                <div class="ctrl-grid-2">
+                                    <div class="ctrl-row">
+                                        <label>🌙 인중 라운드 <span id="valPhiltrumRound">0px</span></label>
+                                        <input type="range" id="rngPhiltrumRound" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row">
+                                        <label>🔻 인중 골 깊이 <span id="valPhiltrumDepth">0px</span></label>
+                                        <input type="range" id="rngPhiltrumDepth" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                </div>
+                                <div class="ctrl-row" style="margin-bottom:0;">
+                                    <label>↔️ 인중 폭 <span id="valPhiltrumWidth">0px</span></label>
+                                    <input type="range" id="rngPhiltrumWidth" min="-5" max="5" step="0.5" value="0">
+                                </div>
+                            </div>
+
+                            
+                            <div style="background:#241E19; border:1px solid #483A2C; border-radius:7px; padding:7px 8px; margin-bottom:8px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                    <span style="font-size:0.80rem; font-weight:800; color:var(--accent-2);">🔻 윗입술 하부 경계 & 볼륨</span>
+                                    <span style="font-size:0.70rem; color:#DDD; background:#362B20; padding:1px 6px; border-radius:4px;">하단 라운드</span>
+                                </div>
+                                <div class="ctrl-grid-2">
+                                    <div class="ctrl-row">
+                                        <label>🌙 하단 전체 자연스런 라운드 <span id="valUpperBottomFullRound">0px</span></label>
+                                        <input type="range" id="rngUpperBottomFullRound" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row lip-shelved">
+                                        <label>📍 하부 경계선 위치 <span id="valUpperBottomY">0px</span></label>
+                                        <input type="range" id="rngUpperBottomY" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                </div>
+                                <div class="ctrl-grid-2 lip-shelved">
+                                    <div class="ctrl-row lip-shelved">
+                                        <label>💧 하부 구순결절 볼륨 <span id="valUpperBottomCenterVol">0px</span></label>
+                                        <input type="range" id="rngUpperBottomCenterVol" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row lip-shelved">
+                                        <label>🌙 하부 안쪽 곡률 <span id="valUpperBottomRound">0px</span></label>
+                                        <input type="range" id="rngUpperBottomRound" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                </div>
+                                <div class="ctrl-row lip-shelved" style="margin-bottom:0;">
+                                    <label>🌓 하부 좌우 볼륨 <span id="valUpperBottomSideVol">0px</span></label>
+                                    <input type="range" id="rngUpperBottomSideVol" min="-5" max="5" step="0.5" value="0">
+                                </div>
+                            </div>
+
+                            
+                            <div style="background:#241E19; border:1px solid #483A2C; border-radius:7px; padding:7px 8px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                    <span style="font-size:0.80rem; font-weight:800; color:var(--accent-2);">😊 윗입술 입꼬리 & 볼륨 밸런스</span>
+                                    <span style="font-size:0.70rem; color:#DDD; background:#362B20; padding:1px 6px; border-radius:4px;">상단 꼬리선·비대칭</span>
+                                </div>
+                                <div class="ctrl-grid-2" style="margin-bottom:6px;">
+                                    <div class="ctrl-row" style="margin-bottom:0;">
+                                        <label>😊 윗입술 좌측 입꼬리 <span id="valUpperLeftCorner">0px</span></label>
+                                        <input type="range" id="rngUpperLeftCorner" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row" style="margin-bottom:0;">
+                                        <label>😊 윗입술 우측 입꼬리 <span id="valUpperRightCorner">0px</span></label>
+                                        <input type="range" id="rngUpperRightCorner" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                </div>
+                                <div style="font-size:0.70rem; color:#A89B8C; margin:0 0 5px;">입꼬리는 위·아래 입술이 만나는 한 점이라 함께 적용됩니다</div><div class="ctrl-grid-2" id="gridSharpUpper" style="margin-bottom:6px;"><div class="ctrl-row" style="margin-bottom:0;"><label>📐 좌측 입꼬리 뾰족 <span id="valSharpL">0px</span></label><input type="range" id="rngSharpL" min="0" max="5" step="0.5" value="0"></div><div class="ctrl-row" style="margin-bottom:0;"><label>📐 우측 입꼬리 뾰족 <span id="valSharpR">0px</span></label><input type="range" id="rngSharpR" min="0" max="5" step="0.5" value="0"></div></div><div class="ctrl-grid-2" style="margin-bottom:6px;">
+                                    <div class="ctrl-row" style="margin-bottom:0;">
+                                        <label>◀️ 윗입술 좌측 볼륨 <span id="valUpperLeftVol">0px</span></label>
+                                        <input type="range" id="rngUpperLeftVol" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row" style="margin-bottom:0;">
+                                        <label>▶️ 윗입술 우측 볼륨 <span id="valUpperRightVol">0px</span></label>
+                                        <input type="range" id="rngUpperRightVol" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                </div>
+                                
+                                <div style="display:flex; justify-content:space-between; align-items:center; background:#1A1613; padding:5px 8px; border-radius:6px; flex-wrap:wrap; gap:6px; border:1px solid #3E3227; margin-top:6px;">
+                                    <div style="display:flex; gap:10px; align-items:center;">
+                                        <label style="font-size:0.76rem; color:var(--accent-2); cursor:pointer; display:flex; align-items:center; gap:4px; font-weight:700;">
+                                            <input type="checkbox" id="chkLinkLR" checked style="accent-color:var(--accent);"> 🔗 좌우 연동
+                                        </label>
+                                        <label style="font-size:0.76rem; color:#4ADE80; cursor:pointer; display:flex; align-items:center; gap:4px; font-weight:700;">
+                                            <input type="checkbox" id="chkLinkUpDown" style="accent-color:#4ADE80;"> 🔗 상하(윗/아래) 연동
+                                        </label>
+                                    </div>
+                                    <button type="button" class="btn-reset-mini" id="btnQuickSymmetry">⚖️ 좌우 대칭 맞추기</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    
+                    <div class="acc-card" id="cardLower">
+                        <div class="acc-header" onclick="toggleAcc('cardLower')">
+                            <div class="acc-title">
+                                <span class="acc-arrow">▶</span>
+                                <span>🌓 아랫입술 정밀 디자인 (상부/하부/입꼬리)</span>
+                            </div>
+                            <span class="acc-badge">상부 구순선·하부 외곽·입꼬리</span>
+                        </div>
+                        <div class="acc-body">
+                            
+                            <div class="ctrl-grid-2" style="background:#1E1A17; padding:4px 6px; border-radius:6px; margin-bottom:6px;">
+                                <div class="ctrl-row" style="margin-bottom:0;">
+                                    <label>📍 아랫입술 위치 (Y) <span id="valLowerY">0px</span></label>
+                                    <input type="range" id="rngLowerY" min="-600" max="600" value="0">
+                                </div>
+                                <div class="ctrl-row" style="margin-bottom:0;">
+                                    <label>📍 아랫입술 위치 (X) <span id="valLowerX">0px</span></label>
+                                    <input type="range" id="rngLowerX" min="-600" max="600" value="0">
+                                </div>
+                            </div>
+                            <div class="ctrl-grid-2" style="background:#1E1A17; padding:4px 6px; border-radius:6px; margin-bottom:8px;">
+                                <div class="ctrl-row" style="margin-bottom:0;">
+                                    <label>↔️ 아랫입술 가로 길이감 <span id="valLowerWidth">100%</span></label>
+                                    <input type="range" id="rngLowerWidth" min="40" max="200" value="100">
+                                </div>
+                                <div class="ctrl-row" style="margin-bottom:0;">
+                                    <label>↕️ 아랫입술 전체 두께 <span id="valLowerHeight">100%</span></label>
+                                    <input type="range" id="rngLowerHeight" min="40" max="200" value="100">
+                                </div>
+                            </div>
+
+                            
+                            <div style="background:#241E19; border:1px solid #483A2C; border-radius:7px; padding:7px 8px; margin-bottom:8px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                    <span style="font-size:0.80rem; font-weight:800; color:var(--accent-2);">🔺 아랫입술 상부 경계 & 볼륨</span>
+                                    <span style="font-size:0.70rem; color:#DDD; background:#362B20; padding:1px 6px; border-radius:4px;">상부 경계선</span>
+                                </div>
+                                <div class="ctrl-grid-2">
+                                    <div class="ctrl-row">
+                                        <label>📍 상부 경계선 위치 <span id="valLowerTopY">0px</span></label>
+                                        <input type="range" id="rngLowerTopY" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row lip-shelved">
+                                        <label>💧 상부 안쪽 중앙 볼륨 <span id="valLowerTopCenterVol">0px</span></label>
+                                        <input type="range" id="rngLowerTopCenterVol" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                </div>
+                                <div class="ctrl-grid-2 lip-shelved">
+                                    <div class="ctrl-row lip-shelved">
+                                        <label>🌙 상부 안쪽 곡률 <span id="valLowerTopRound">0px</span></label>
+                                        <input type="range" id="rngLowerTopRound" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row lip-shelved">
+                                        <label>🌓 상부 좌우 볼륨 <span id="valLowerTopSideVol">0px</span></label>
+                                        <input type="range" id="rngLowerTopSideVol" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                </div>
+                            </div>
+
+                            
+                            <div style="background:#241E19; border:1px solid #483A2C; border-radius:7px; padding:7px 8px; margin-bottom:8px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                    <span style="font-size:0.80rem; font-weight:800; color:var(--accent-2);">🔻 아랫입술 하부 경계 & 볼륨</span>
+                                    <span style="font-size:0.70rem; color:#DDD; background:#362B20; padding:1px 6px; border-radius:4px;">하단 외곽</span>
+                                </div>
+                                <div class="ctrl-grid-2">
+                                    <div class="ctrl-row">
+                                        <label>🔻 하부 외곽 오버립 <span id="valLowerBottomOver">0px</span></label>
+                                        <input type="range" id="rngLowerBottomOver" min="0" max="5" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row lip-shelved">
+                                        <label>아랫입술 입꼬리 오버립 <span id="valCornerOverL">0px</span></label>
+                                        <input type="range" id="rngCornerOverL" min="0" max="20" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row lip-shelved">
+                                        <label>🌓 하부 중앙 볼륨 <span id="valLowerBottomCenterVol">0px</span></label>
+                                        <input type="range" id="rngLowerBottomCenterVol" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                </div>
+                                <div class="ctrl-row lip-shelved" style="margin-bottom:0;">
+                                    <label>🌙 하부 라운드 <span id="valLowerBottomRound">0px</span></label>
+                                    <input type="range" id="rngLowerBottomRound" min="-5" max="5" step="0.5" value="0">
+                                </div>
+                            </div>
+
+                            
+                            <div style="background:#241E19; border:1px solid #483A2C; border-radius:7px; padding:7px 8px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                    <span style="font-size:0.80rem; font-weight:800; color:var(--accent-2);">😊 아랫입술 입꼬리 & 볼륨 밸런스</span>
+                                    <span style="font-size:0.70rem; color:#DDD; background:#362B20; padding:1px 6px; border-radius:4px;">하단 꼬리선·비대칭</span>
+                                </div>
+                                <div class="ctrl-grid-2" style="margin-bottom:6px;">
+                                    <div class="ctrl-row" style="margin-bottom:0;">
+                                        <label>😊 아랫입술 좌측 입꼬리 <span id="valLowerLeftCorner">0px</span></label>
+                                        <input type="range" id="rngLowerLeftCorner" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row" style="margin-bottom:0;">
+                                        <label>😊 아랫입술 우측 입꼬리 <span id="valLowerRightCorner">0px</span></label>
+                                        <input type="range" id="rngLowerRightCorner" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                </div>
+                                <div class="ctrl-grid-2" id="gridSharpLower" style="margin-bottom:6px;"><div class="ctrl-row" style="margin-bottom:0;"><label>📐 좌측 입꼬리 뾰족 <span id="valSharpL2">0px</span></label><input type="range" id="rngSharpL2" min="0" max="5" step="0.5" value="0"></div><div class="ctrl-row" style="margin-bottom:0;"><label>📐 우측 입꼬리 뾰족 <span id="valSharpR2">0px</span></label><input type="range" id="rngSharpR2" min="0" max="5" step="0.5" value="0"></div></div><div class="ctrl-grid-2" style="margin-bottom:6px;">
+                                    <div class="ctrl-row" style="margin-bottom:0;">
+                                        <label>◀️ 아랫입술 좌측 볼륨 <span id="valLowerLeftVol">0px</span></label>
+                                        <input type="range" id="rngLowerLeftVol" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                    <div class="ctrl-row" style="margin-bottom:0;">
+                                        <label>▶️ 아랫입술 우측 볼륨 <span id="valLowerRightVol">0px</span></label>
+                                        <input type="range" id="rngLowerRightVol" min="-5" max="5" step="0.5" value="0">
+                                    </div>
+                                </div>
+                                
+                                <div style="display:flex; justify-content:space-between; align-items:center; background:#1A1613; padding:5px 8px; border-radius:6px; flex-wrap:wrap; gap:6px; border:1px solid #3E3227; margin-top:6px;">
+                                    <div style="display:flex; gap:10px; align-items:center;">
+                                        <label style="font-size:0.76rem; color:var(--accent-2); cursor:pointer; display:flex; align-items:center; gap:4px; font-weight:700;">
+                                            <input type="checkbox" id="chkLinkLR_Lower" checked style="accent-color:var(--accent);"> 🔗 좌우 연동
+                                        </label>
+                                        <label style="font-size:0.76rem; color:#4ADE80; cursor:pointer; display:flex; align-items:center; gap:4px; font-weight:700;">
+                                            <input type="checkbox" id="chkLinkUpDown_Lower" style="accent-color:#4ADE80;"> 🔗 상하(윗/아래) 연동
+                                        </label>
+                                    </div>
+                                    <button type="button" class="btn-reset-mini" id="btnQuickSymmetry_Lower">⚖️ 좌우 대칭 맞추기</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    
+                    <div class="acc-card" id="cardColor">
+                        <div class="acc-header" onclick="toggleAcc('cardColor')">
+                            <div class="acc-title">
+                                <span class="acc-arrow">▶</span>
+                                <span>🎨 틴트 컬러 & 전문 기법</span>
+                            </div>
+                            <span class="acc-badge">내추럴·풀립·틴트립</span>
+                        </div>
+                        <div class="acc-body">
+                            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 8px;">
+                                
+                                <button type="button" class="preset-chip active tech-btn" data-tech="natural">내추럴</button>
+                                <button type="button" class="preset-chip tech-btn" data-tech="full_lip">풀립</button>
+                                <button type="button" class="preset-chip tech-btn" data-tech="tint_lip">틴트립</button>
+                            </div>
+                            
+                            <div class="ctrl-row lip-finish-row" id="lipTintSpreadRow" style="display:none">
+                                <label>틴트 그라데이션 <span id="valTintSpread">50</span></label>
+                                <input type="range" id="rngTintSpread" min="0" max="100" step="5" value="50">
+                                <div class="lip-finish-ends"><span>안쪽만 진하게</span><span>바깥까지 번지게</span></div>
+                            </div>
+                            
+                            <div class="ctrl-row lip-finish-row" id="lipFinishRow">
+                                <label>매트 ↔ 글로스 <span id="valGloss">0</span></label>
+                                <input type="range" id="rngGloss" min="0" max="100" step="5" value="0">
+                                <div class="lip-finish-ends"><span>매트</span><span>글로스</span></div>
+                            </div>
+                            
+                            <div class="ctrl-row lip-finish-row" id="lipLightRow">
+                                <label>빛 방향 <span id="valLight">45°</span></label>
+                                <div class="lip-light-wrap">
+                                    <svg id="lipLightDial" class="lip-light-dial" viewBox="0 0 48 48" data-no-icon aria-hidden="true">
+                                        <circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".35"/>
+                                        <path d="M14 24c2.4-2.6 4.6-3.6 6.6-3.6 1.4 0 2.4.6 3.4 1.4 1-.8 2-1.4 3.4-1.4 2 0 4.2 1 6.6 3.6c-2.6 3.2-5.8 4.6-10 4.6s-7.4-1.4-10-4.6z" fill="currentColor" opacity=".55"/>
+                                        <path d="M14 24h20" stroke="currentColor" stroke-width=".9" opacity=".6"/>
+                                        <g id="lipLightSun"><line x1="24" y1="24" x2="24" y2="9" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5 2" opacity=".6"/><circle cx="24" cy="6" r="4" fill="#f5b400" stroke="#fff" stroke-width="1.2"/></g>
+                                    </svg>
+                                    <div class="lip-light-col">
+                                        <input type="range" id="rngLight" min="0" max="360" step="5" value="45">
+                                        <div class="lip-finish-ends"><span>위</span><span>오른쪽</span><span>아래</span><span>왼쪽</span><span>위</span></div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="color-tone-label">쿨톤</div>
+                            <div class="color-palette-wrap">
+                                <div class="color-chip" style="background:#C82333;" data-color="#C82333" data-tone="cool">리얼레드</div>
+                                <div class="color-chip" style="background:#D81B60;" data-color="#D81B60" data-tone="cool">체리핑크</div>
+                                <div class="color-chip" style="background:#FF8BA7;" data-color="#FF8BA7" data-tone="cool">베이비핑크</div>
+                            </div>
+                            <div class="color-tone-label">웜톤</div>
+                            <div class="color-palette-wrap">
+                                <div class="color-chip" style="background:#E2412A;" data-color="#E2412A" data-tone="warm">오렌지레드</div>
+                                <div class="color-chip" style="background:#F07167;" data-color="#F07167" data-tone="warm">코랄피치</div>
+                                <div class="color-chip active" style="background:#E25B6F;" data-color="#E25B6F" data-tone="warm">로즈핑크</div>
+                            </div>
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; background: #1E1A17; padding: 4px 8px; border-radius: 6px;">
+                                <span style="font-size: 0.80rem; font-weight: 700; color: #DDD;">🎨 커스텀 피커</span>
+                                <input type="color" id="customColorPicker" value="{{default_color}}" style="background:transparent; border:none; cursor:pointer; width:32px; height:20px;">
+                            </div>
+                            <div class="ctrl-grid-2">
+                                <div class="ctrl-row">
+                                    <label>🎨 발색 농도 <span id="valDensity">100%</span></label>
+                                    <input type="range" id="rngDensity" min="40" max="140" value="100">
+                                </div>
+                                <div class="ctrl-row">
+                                    <label>👁️ 틴트 투명도 <span id="valOpacity">85%</span></label>
+                                    <input type="range" id="rngOpacity" min="10" max="100" value="85">
+                                </div>
+                            </div>
+                            <div class="ctrl-row" style="margin-top:6px;">
+                                <label>🔅 기존 입술 진하기 <span id="valNatLip">100%</span></label>
+                                <input type="range" id="rngNatLip" min="0" max="100" value="100">
+                            </div>
+                            <div class="lip-heal-block" id="lipHealBlock">
+                                <button type="button" class="btn-erase-mode btn-lip-heal" id="btnLipHeal">🩹 입술 경계 지우기</button>
+                                <div class="ctrl-row">
+                                    <label>붓 크기 <span id="valLipHeal">보통</span></label>
+                                    <input type="range" id="rngLipHeal" min="1" max="5" value="3" step="1">
+                                </div>
+                                <button type="button" class="btn-erase-clear" id="btnLipHealClear" disabled>↺ 경계 지운 곳 모두 원래대로</button>
+                            </div>
+                            <div class="ctrl-row" style="margin-top:6px; margin-bottom:0;">
+                                <label>🌫️ 경계선 흐림 <span id="valBlur">3.5px</span></label>
+                                <input type="range" id="rngBlur" min="0" max="10" step="0.5" value="3.5">
+                            </div>
+                        </div>
+                    </div>
+
+                    
+                    <div class="acc-card" id="cardPigment">
+                        <div class="acc-header" onclick="toggleAcc('cardPigment')">
+                            <div class="acc-title">
+                                <span class="acc-arrow">▶</span>
+                                <span>💧 색소 조색 — 퍼마블랜드</span>
+                            </div>
+                            <span class="acc-badge">레이어드 최대 5색</span>
+                        </div>
+                        <div class="acc-body">
+                            <p class="pig-help">색소를 누르면 입술에 올라갑니다. <b>최대 5가지</b> — 색마다 자리를 고릅니다: <b>중화 부위</b>(3가지까지 · 중화가 필요한 곳에만 겹쳐 병치혼합) · <b>입술 전체</b> · <b>안쪽 진하게</b>. 체크를 끄면 그 색을 뺀 모습을 바로 봅니다.</p>
+                            <div class="pig-fav" id="pigFavBox">
+                                <div class="pig-mix-head">
+                                    <span>⭐ 즐겨찾기 조합</span>
+                                    <span class="pig-result"><em id="pigFavCount"></em></span>
+                                </div>
+                                <div class="pig-favlist" id="pigFavList"></div>
+                            </div>
+                            <div class="pig-mix">
+                                <div class="pig-mix-head">
+                                    <span>겹친 색소</span>
+                                    <span class="pig-result"><i id="pigResultDot"></i><em id="pigResultTxt">고른 색소 없음</em></span>
+                                </div>
+                                <div id="pigLayerList"></div>
+                                <div class="pig-favsave">
+                                    <input type="text" id="pigFavName" maxlength="20" placeholder="조합 이름 (비우면 색소 이름)" autocomplete="off">
+                                    <button type="button" class="preset-chip" id="btnPigFavSave" disabled>⭐ 즐겨찾기에 담기</button>
+                                </div>
+                                <button type="button" class="btn-erase-clear" id="btnPigClear" disabled>↺ 겹친 색소 모두 비우기</button>
+                            </div>
+                            <div class="pig-tabs" id="pigTabs">
+                                <button type="button" class="preset-chip active" data-pig="pb">퍼마블랜드</button>
+                                <button type="button" class="preset-chip" data-pig="luxe">럭스 입술</button>
+                                <button type="button" class="preset-chip" data-pig="mod">럭스 조색 · 중화</button>
+                            </div>
+                            <div class="pig-grid" id="pigGrid"></div>
+                            <p class="pig-note" id="pigNote">화면 색은 제품 사진을 바탕으로 맞춘 참고용입니다. 실제 발색은 피부 바탕색과 기법에 따라 달라집니다.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div> 
+
+    
+    <div class="history-section" id="historySection">
+        <div class="history-header">
+            <div class="history-title">
+                <span>🗂️ 립 시뮬레이션 상담 히스토리</span>
+                <span class="history-badge" id="historyCount">0개 저장됨</span>
+            </div>
+            <div class="history-actions">
+                <button type="button" class="btn-clear-history" id="btnClearHistory">🗑️ 전체 비우기</button>
+            </div>
+        </div>
+        
+        <div class="history-container" id="historyList">
+            <div class="history-empty" id="historyEmpty">
+                <span>✨ [립 결과 다운로드] 버튼을 누르면 이곳에 1행 2열 큰 카드 형태로 최대 16개 이상 결과물이 자동 보관됩니다. (클릭 시 확대 및 재다운로드 가능)</span>
+            </div>
+        </div>
+    </div>
+
+    
+    <div class="bottom-disclaimer-wrap">
+        <div class="disclaimer-banner">
+            ⚠️ <b>시술 상담 안내</b>: 본 이미지는 디자인 상담을 위한 가상 시뮬레이션이며 실제 시술 후 모양, 색상 및 결과와 차이가 있을 수 있습니다.
+        </div>
+        <div class="privacy-banner">
+            🔒 업로드한 사진은 현재 상담 세션의 시뮬레이션 용도로만 사용되며 외부 서버나 DB에 저장되지 않습니다.
+        </div>
+    </div>
+
+</div> 
+
+
+<div class="history-modal" id="historyModal">
+    <div class="history-modal-overlay" id="modalOverlay"></div>
+    <div class="history-modal-content">
+        <div class="modal-header">
+            <div class="modal-title" id="modalTitle">💋 립 시뮬레이션 결과물 미리보기</div>
+            <button type="button" class="btn-close-modal" id="btnCloseModal">✕</button>
+        </div>
+        <div class="modal-body">
+            <img id="modalImg" class="modal-preview-img" alt="립 시뮬레이션">
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn-modal-download" id="btnModalDownload">📥 이 이미지 다운로드 (PNG)</button>
+            <button type="button" class="btn-modal-open-tab" id="btnModalOpenTab" style="background:#2C2824; color:var(--accent); border:1px solid var(--accent); padding:8px 16px; border-radius:6px; font-weight:600; cursor:pointer; margin-left:8px;">
+                🖼️ 새 창에서 크게 보기
+            </button>
+            <button type="button" class="btn-modal-close" id="btnModalClose">닫기</button>
+        </div>
+    </div>
+</div>
